@@ -155,6 +155,36 @@ export async function getCartSummary(): Promise<CartSummary> {
   return loadCartSummary(admin, cartId);
 }
 
+/** Supabase SSR session cookies: `sb-<ref>-auth-token`, possibly chunked (`.0`, `.1`). */
+function hasSupabaseSessionCookie(
+  all: { name: string }[],
+): boolean {
+  return all.some(
+    (cookie) =>
+      cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"),
+  );
+}
+
+/**
+ * Read-only cart for GET /api/cart (header badge, cart view), fetched on every
+ * page load. A visitor with neither a guest cart cookie nor a Supabase session
+ * cannot have a cart, so answer without the auth round trip, the new cookie
+ * and the `carts` insert (JS-rendering crawlers would otherwise create a row
+ * per visit). The cart is still created on the first add (upsertCartItem).
+ */
+export async function peekCartSummary(): Promise<CartSummary> {
+  if (!isSupabaseConfigured()) {
+    return emptyCart();
+  }
+  const jar = await cookies();
+  const hasGuestCart = Boolean(jar.get(CART_SESSION_COOKIE)?.value);
+  if (!hasGuestCart && !hasSupabaseSessionCookie(jar.getAll())) {
+    // Same rule a real cart reports, so optimistic totals match on first add.
+    return { ...emptyCart(), shippingRule: await getShippingRule() };
+  }
+  return getCartSummary();
+}
+
 async function loadCartSummary(
   admin: ReturnType<typeof createAdminClient>,
   cartId: string,

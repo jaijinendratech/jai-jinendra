@@ -16,6 +16,7 @@ import {
 } from "@/lib/email/resend";
 import { ensureShiprocketShipment } from "@/lib/orders/shipping";
 import { after } from "next/server";
+import { revalidateTag } from "next/cache";
 import type { Database, Json } from "@/types/database";
 
 type OrderRow = Database["public"]["Tables"]["orders"]["Row"] & {
@@ -286,7 +287,31 @@ export async function confirmOrderInventory(
   });
 
   if (error) throw error;
+  await refreshCatalogIfSoldOut(orderId);
   return data as Database["public"]["Tables"]["orders"]["Row"] | null;
+}
+
+/**
+ * Storefront pages cache stock for up to an hour (lib/catalog/queries.ts).
+ * When a purchase sells a variant out, mark the catalog stale so "In stock"
+ * badges flip on the next visit instead of waiting out the window. Checkout
+ * already blocks out-of-stock lines; this only keeps the display honest.
+ */
+async function refreshCatalogIfSoldOut(orderId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data: items } = await admin
+      .from("order_items")
+      .select("product_variants ( stock_qty )")
+      .eq("order_id", orderId)
+      .returns<{ product_variants: { stock_qty: number } | null }[]>();
+    const soldOut = (items ?? []).some(
+      (item) => (item.product_variants?.stock_qty ?? 1) <= 0,
+    );
+    if (soldOut) revalidateTag("products", "max");
+  } catch {
+    // Display freshness only; never fail a paid order over it.
+  }
 }
 
 export async function handleRazorpayPaymentSuccess(params: {

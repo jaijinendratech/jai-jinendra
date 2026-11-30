@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { createShiprocketShipmentAction } from "@/lib/admin/actions";
 import { AdminFormSubmitButton } from "@/components/admin/AdminIconButton";
@@ -13,7 +12,6 @@ export function CreateShipmentForm({
   orderId: string;
   label?: string;
 }) {
-  const router = useRouter();
   return (
     <form
       action={async (formData) => {
@@ -23,7 +21,6 @@ export function CreateShipmentForm({
         } else {
           toast.danger(result.error ?? "Could not create the shipment.");
         }
-        router.refresh();
       }}
     >
       <input type="hidden" name="orderId" value={orderId} />

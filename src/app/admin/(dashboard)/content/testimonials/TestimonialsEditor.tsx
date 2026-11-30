@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { saveVideoTestimonialsAction } from "@/lib/admin/actions";
 import type { VideoTestimonial } from "@/types/catalog";
@@ -25,7 +24,6 @@ export function TestimonialsEditor({
     Array.isArray(initial) ? initial : [],
   );
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   function update(index: number, patch: Partial<VideoTestimonial>) {
     setItems((current) => {
@@ -45,7 +43,6 @@ export function TestimonialsEditor({
         startTransition(async () => {
           try {
             await saveVideoTestimonialsAction(formData);
-            router.refresh();
             toast.success("Video testimonials saved");
           } catch (err) {
             if (isNextRedirectError(err)) throw err;

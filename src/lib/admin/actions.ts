@@ -40,15 +40,30 @@ import { isSyntheticPhoneEmail } from "@/lib/customers";
 import { normalizeCouponCode } from "@/lib/coupons";
 import type { CouponType, Database } from "@/types/database";
 
+/**
+ * Refresh admin screens. They render dynamically, so this costs no ISR writes.
+ * Storefront data is invalidated separately (revalidateStorefront) and only
+ * by actions that change it.
+ */
 function revalidateAdmin(...paths: string[]) {
   for (const p of paths) revalidatePath(p);
-  revalidateTag("products", "max");
-  revalidateTag("categories", "max");
-  revalidateTag("content", "max");
+}
+
+type StorefrontCacheTag = "products" | "categories" | "content";
+
+/**
+ * Mark storefront cache entries stale. Every tagged page (each product page,
+ * every listing, home) regenerates on its next visit, a billed ISR write per
+ * page, so pass only the tags whose data this action actually changed.
+ * "max": visitors get the stale copy while one regeneration runs.
+ */
+function revalidateStorefront(...tags: StorefrontCacheTag[]) {
+  for (const tag of tags) revalidateTag(tag, "max");
 }
 
 function revalidateCatalog() {
-  revalidateAdmin("/admin/products", "/", "/catalogue");
+  revalidateAdmin("/admin/products");
+  revalidateStorefront("products");
 }
 
 async function nextProductSortOrder(
@@ -382,7 +397,8 @@ export async function updateOrderStatusAction(formData: FormData) {
       .update({ status: statusParsed.data })
       .eq("id", orderId);
   }
-  revalidateOrderViews(orderId);
+  // Cancelling returns reserved stock, which storefront pages display.
+  revalidateOrderViews(orderId, statusParsed.data === "cancelled");
 }
 
 /**
@@ -421,7 +437,12 @@ async function refundPrepaidOrder(
     .eq("id", orderId);
 }
 
-function revalidateOrderViews(orderId: string) {
+/**
+ * Order changes never touch catalog/content data, except returning stock on
+ * cancel/delete. Status, payment and shipping edits must not wipe the
+ * storefront cache.
+ */
+function revalidateOrderViews(orderId: string, stockChanged: boolean) {
   revalidateAdmin(
     "/admin/orders",
     `/admin/orders/${orderId}`,
@@ -429,6 +450,7 @@ function revalidateOrderViews(orderId: string) {
     "/admin/customers",
     "/admin/products",
   );
+  if (stockChanged) revalidateStorefront("products");
 }
 
 /** Deleting never refunds; cancel the order first (status) if it needs a refund. */
@@ -446,7 +468,8 @@ export async function deleteOrderAction(formData: FormData) {
     p_order_id: orderId,
   });
   if (error) throw new Error(error.message);
-  revalidateOrderViews(orderId);
+  // Deleting returns reserved stock.
+  revalidateOrderViews(orderId, true);
 }
 
 export async function updateOrderPaymentStatusAction(formData: FormData) {
@@ -788,6 +811,7 @@ export async function saveProductAction(formData: FormData) {
     "/catalogue",
     `/products/${slug}`,
   );
+  revalidateStorefront("products");
 
   const returnTo = String(formData.get("returnTo") ?? "");
   if (returnTo === "modal") {
@@ -894,6 +918,7 @@ export async function deleteProductAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("products").delete().eq("id", id);
   revalidateAdmin("/admin/products", "/admin");
+  revalidateStorefront("products");
 }
 
 export async function setProductPublishedAction(formData: FormData) {
@@ -905,6 +930,7 @@ export async function setProductPublishedAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("products").update({ published }).eq("id", id);
   revalidateAdmin("/admin/products", `/admin/products/${id}`);
+  revalidateStorefront("products");
 }
 
 export async function duplicateProductAction(formData: FormData) {
@@ -1060,6 +1086,7 @@ export async function duplicateProductAction(formData: FormData) {
   }
 
   revalidateAdmin("/admin/products");
+  revalidateStorefront("products");
   redirect(`/admin/products/${created.id}`);
 }
 
@@ -1154,6 +1181,7 @@ export async function saveVariantAction(formData: FormData) {
     `/admin/products/${productId}`,
     "/admin/inventory",
   );
+  revalidateStorefront("products");
 }
 
 export async function deleteVariantAction(formData: FormData) {
@@ -1174,6 +1202,7 @@ export async function deleteVariantAction(formData: FormData) {
   }
 
   revalidateAdmin(`/admin/products/${productId}`, "/admin/inventory");
+  revalidateStorefront("products");
 }
 
 export async function updateVariantStockAction(formData: FormData) {
@@ -1208,6 +1237,7 @@ export async function updateVariantStockAction(formData: FormData) {
   }
 
   revalidateAdmin("/admin/products", "/admin/inventory", "/admin");
+  revalidateStorefront("products");
 }
 
 export async function adjustInventoryAction(formData: FormData) {
@@ -1238,6 +1268,7 @@ export async function adjustInventoryAction(formData: FormData) {
   });
 
   revalidateAdmin("/admin/inventory", "/admin/products", "/admin");
+  revalidateStorefront("products");
 }
 
 export async function saveProductImageAction(formData: FormData) {
@@ -1266,6 +1297,7 @@ export async function saveProductImageAction(formData: FormData) {
   }
 
   revalidateAdmin(`/admin/products/${productId}`);
+  revalidateStorefront("products");
 }
 
 function parseProductImagesField(formData: FormData) {
@@ -1337,6 +1369,7 @@ export async function saveProductImagesAction(formData: FormData) {
   if (failed?.error) throw new Error(failed.error.message);
 
   revalidateAdmin("/admin/products", `/admin/products/${productId}`);
+  revalidateStorefront("products");
 }
 
 export async function deleteProductImageAction(formData: FormData) {
@@ -1348,6 +1381,7 @@ export async function deleteProductImageAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("product_images").delete().eq("id", id);
   revalidateAdmin(`/admin/products/${productId}`);
+  revalidateStorefront("products");
 }
 
 export async function reorderProductImagesAction(formData: FormData) {
@@ -1367,6 +1401,7 @@ export async function reorderProductImagesAction(formData: FormData) {
     ),
   );
   revalidateAdmin(`/admin/products/${productId}`);
+  revalidateStorefront("products");
 }
 
 export async function saveCategoryAction(formData: FormData) {
@@ -1411,6 +1446,7 @@ export async function saveCategoryAction(formData: FormData) {
   }
 
   revalidateAdmin("/admin/categories", "/admin", "/");
+  revalidateStorefront("categories", "products");
 }
 
 export async function deleteCategoryAction(formData: FormData) {
@@ -1430,6 +1466,7 @@ export async function deleteCategoryAction(formData: FormData) {
 
   await admin.from("categories").delete().eq("id", id);
   revalidateAdmin("/admin/categories");
+  revalidateStorefront("categories", "products");
 }
 
 export async function setCategoryPublishedAction(formData: FormData) {
@@ -1441,6 +1478,7 @@ export async function setCategoryPublishedAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("categories").update({ published }).eq("id", id);
   revalidateAdmin("/admin/categories", "/admin");
+  revalidateStorefront("categories", "products");
 }
 
 export async function setCategoryFeaturedAction(formData: FormData) {
@@ -1452,6 +1490,7 @@ export async function setCategoryFeaturedAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("categories").update({ featured }).eq("id", id);
   revalidateAdmin("/admin/categories", "/admin", "/");
+  revalidateStorefront("categories", "products");
 }
 
 export async function saveSubcategoryAction(formData: FormData) {
@@ -1511,6 +1550,7 @@ export async function saveSubcategoryAction(formData: FormData) {
   }
 
   revalidateAdmin("/admin/categories", "/admin");
+  revalidateStorefront("categories", "products");
 }
 
 export async function deleteSubcategoryAction(formData: FormData) {
@@ -1530,6 +1570,7 @@ export async function deleteSubcategoryAction(formData: FormData) {
 
   await admin.from("subcategories").delete().eq("id", id);
   revalidateAdmin("/admin/categories");
+  revalidateStorefront("categories", "products");
 }
 
 export async function setSubcategoryPublishedAction(formData: FormData) {
@@ -1541,6 +1582,7 @@ export async function setSubcategoryPublishedAction(formData: FormData) {
   const admin = createAdminClient();
   await admin.from("subcategories").update({ published }).eq("id", id);
   revalidateAdmin("/admin/categories", "/admin");
+  revalidateStorefront("categories", "products");
 }
 
 export async function saveComboAction(formData: FormData) {
@@ -1693,6 +1735,7 @@ export async function saveContentBlockAction(formData: FormData) {
   );
 
   revalidateAdmin(`/admin/content/${parsed.data.pageKey}`, "/");
+  revalidateStorefront("content");
 }
 
 export async function saveHomepageContentAction(formData: FormData) {
@@ -1775,6 +1818,7 @@ export async function saveHomepageContentAction(formData: FormData) {
   ]);
 
   revalidateAdmin("/admin/content/home", "/");
+  revalidateStorefront("content");
 }
 
 export async function savePromiseContentAction(formData: FormData) {
@@ -1796,6 +1840,7 @@ export async function savePromiseContentAction(formData: FormData) {
   );
 
   revalidateAdmin("/admin/content/promise");
+  revalidateStorefront("content");
 }
 
 export async function saveCarouselSlidesAction(formData: FormData) {
@@ -1841,6 +1886,7 @@ export async function saveCarouselSlidesAction(formData: FormData) {
     "/admin/content/home",
     storefrontPath,
   );
+  revalidateStorefront("content");
 }
 
 export async function saveAchievementMediaAction(formData: FormData) {
@@ -1874,6 +1920,7 @@ export async function saveAchievementMediaAction(formData: FormData) {
   );
 
   revalidateAdmin("/admin/content/achievements", "/", "/achievement");
+  revalidateStorefront("content");
 }
 
 export async function saveVideoTestimonialsAction(formData: FormData) {
@@ -1907,6 +1954,7 @@ export async function saveVideoTestimonialsAction(formData: FormData) {
   );
 
   revalidateAdmin("/admin/content/testimonials", "/", "/achievement");
+  revalidateStorefront("content");
 }
 
 export async function saveAchievementPageAction(formData: FormData) {
@@ -1940,6 +1988,7 @@ export async function saveAchievementPageAction(formData: FormData) {
   );
 
   revalidateAdmin("/admin/content/achievements", "/", "/achievement");
+  revalidateStorefront("content");
 }
 
 export async function updateEnquiryStatusAction(formData: FormData) {
@@ -2257,4 +2306,5 @@ export async function saveShippingSettingsAction(formData: FormData) {
   if (error) throw new Error("Could not save shipping settings.");
 
   revalidateAdmin("/admin/settings", "/cart", "/checkout");
+  revalidateStorefront("content");
 }

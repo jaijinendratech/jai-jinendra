@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import {
   saveAchievementMediaAction,
@@ -42,7 +41,6 @@ function HomepageMediaForm({ initial }: { initial: AchievementMedia }) {
     items: Array.isArray(initial.items) ? initial.items : [],
   });
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   function updateItem(index: number, patch: Partial<AchievementMediaItem>) {
     setContent((current) => {
@@ -68,7 +66,6 @@ function HomepageMediaForm({ initial }: { initial: AchievementMedia }) {
         startTransition(async () => {
           try {
             await saveAchievementMediaAction(formData);
-            router.refresh();
             toast.success("Homepage media saved");
           } catch (err) {
             if (isNextRedirectError(err)) throw err;
@@ -258,7 +255,6 @@ function AchievementPageForm({ initial }: { initial: AchievementPageContent }) {
     items: Array.isArray(initial.items) ? initial.items : [],
   });
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   function updateItem(index: number, patch: Partial<AchievementPageItem>) {
     setContent((current) => {
@@ -282,7 +278,6 @@ function AchievementPageForm({ initial }: { initial: AchievementPageContent }) {
         startTransition(async () => {
           try {
             await saveAchievementPageAction(formData);
-            router.refresh();
             toast.success("Achievement page saved");
           } catch (err) {
             if (isNextRedirectError(err)) throw err;

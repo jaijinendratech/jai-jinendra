@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import {
@@ -70,7 +69,6 @@ function CouponFormFields({
   coupon?: AdminCouponRow | null;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<CouponType>(coupon?.type ?? "percent");
 
@@ -87,7 +85,6 @@ function CouponFormFields({
         setError(null);
         try {
           await saveCouponAction(formData);
-          router.refresh();
           toast.success(coupon ? "Coupon updated" : "Coupon created");
           onSaved?.();
         } catch (err) {

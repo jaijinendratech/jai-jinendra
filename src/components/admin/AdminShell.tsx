@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   LayoutDashboard,
   Package,
@@ -59,30 +59,11 @@ const navIcons: Record<string, LucideIcon> = {
   "/admin/settings": Settings,
 };
 
-/** High-traffic admin routes, warm the RSC/client chunks early. */
-const PREFETCH_HREFS = [
-  "/admin",
-  "/admin/products",
-  "/admin/orders",
-  "/admin/customers",
-  "/admin/coupons",
-  "/admin/categories",
-  "/admin/inventory",
-  "/admin/combos",
-  "/admin/outlets",
-] as const;
-
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
-
-  useEffect(() => {
-    for (const href of PREFETCH_HREFS) {
-      router.prefetch(href);
-    }
-  }, [router]);
 
   const groups = (Object.keys(groupLabels) as (keyof typeof groupLabels)[]).map(
     (group) => ({
@@ -133,7 +114,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     <li key={item.href}>
                       <Link
                         href={item.href}
-                        prefetch
+                        // Default (partial, up to loading.tsx) prefetch, not
+                        // `prefetch` (full): every admin page is a dynamic
+                        // render, and Next re-prefetches all visible links
+                        // after each Server Action / router.refresh(). Hover
+                        // still warms the route just before the click.
                         onClick={() => setOpen(false)}
                         onMouseEnter={() => router.prefetch(item.href)}
                         className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition ${

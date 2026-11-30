@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import {
@@ -53,7 +52,6 @@ function CategoryFormFields({
   category?: AdminCategoryRow | null;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -62,7 +60,6 @@ function CategoryFormFields({
         setError(null);
         try {
           await saveCategoryAction(formData);
-          router.refresh();
           toast.success(category ? "Category updated" : "Category created");
           onSaved?.();
         } catch (err) {

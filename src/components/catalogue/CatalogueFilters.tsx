@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import {
   attributeFilterGroups,
@@ -27,19 +26,28 @@ function buildFilterHref(
   return qs ? `${pathname}?${qs}` : pathname;
 }
 
+/**
+ * `pathname` and `search` (query string without "?") come from the caller
+ * instead of usePathname/useSearchParams, so the panel can also be
+ * server-rendered, unfiltered, as the Suspense fallback of a cached page.
+ */
 export function CatalogueFilters({
   specialty,
   products,
   prices,
   activeSlug,
+  pathname,
+  search,
 }: {
   specialty: (CatalogueFilterOption & { href: string; group?: string | null })[];
   products: Product[];
   prices: PriceRangeOption[];
   activeSlug: string;
+  pathname: string;
+  search: string;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const searchParams = useSearchParams();
+  const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const activeCount = ["attr", "spice", "price"].filter((key) =>
     searchParams.get(key),
   ).length;
@@ -50,6 +58,8 @@ export function CatalogueFilters({
       products={products}
       prices={prices}
       activeSlug={activeSlug}
+      pathname={pathname}
+      searchParams={searchParams}
     />
   );
 
@@ -117,14 +127,16 @@ function FilterPanel({
   products,
   prices,
   activeSlug,
+  pathname,
+  searchParams,
 }: {
   specialty: (CatalogueFilterOption & { href: string; group?: string | null })[];
   products: Product[];
   prices: PriceRangeOption[];
   activeSlug: string;
+  pathname: string;
+  searchParams: URLSearchParams;
 }) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const activeSub = searchParams.get("sub");
   const activeAttr = searchParams.get("attr");
   const activeSpice = searchParams.get("spice");

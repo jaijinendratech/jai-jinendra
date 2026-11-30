@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { saveCarouselSlidesAction } from "@/lib/admin/actions";
 import type { CarouselPageKey } from "@/lib/admin/queries";
@@ -26,7 +25,6 @@ export function CarouselsManager({
 }) {
   const [active, setActive] = useState<CarouselPageKey>("home");
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   return (
     <div className="space-y-4">
@@ -55,7 +53,6 @@ export function CarouselsManager({
               startTransition(async () => {
                 try {
                   await saveCarouselSlidesAction(formData);
-                  router.refresh();
                   toast.success("Carousel saved");
                 } catch (err) {
                   if (isNextRedirectError(err)) throw err;

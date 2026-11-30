@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatINR } from "@/lib/format";
 import { RequiredMark } from "@/components/shared/RequiredMark";
@@ -46,7 +45,6 @@ export function CustomerDetailPanel({
   supabase: boolean;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const { pageItems, page, setPage, totalPages, total, from, to } =
     useAdminTablePagination(orders);
@@ -60,7 +58,6 @@ export function CustomerDetailPanel({
             setError(null);
             try {
               await updateCustomerProfileAction(formData);
-              router.refresh();
               onSaved?.();
             } catch (err) {
               if (isNextRedirectError(err)) throw err;

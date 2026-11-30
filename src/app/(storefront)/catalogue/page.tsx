@@ -5,7 +5,7 @@ import { getCatalogueOverview } from "@/lib/catalog/queries";
 import { siteConfig } from "@/data/home";
 import { defaultOgImage } from "@/lib/seo";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Full Product Catalogue",

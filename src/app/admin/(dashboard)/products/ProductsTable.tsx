@@ -2,7 +2,6 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import {
   DndContext,
@@ -61,7 +60,6 @@ export function ProductsTable({
   attributeDefinitions?: import("@/lib/admin/queries").AdminAttributeDefinition[];
   supabaseOn: boolean;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [ordered, setOrdered] = useState(products);
   const [q, setQ] = useState("");
@@ -119,7 +117,6 @@ export function ProductsTable({
         toast.danger(result.error);
         return;
       }
-      router.refresh();
     });
   }
 
@@ -144,7 +141,6 @@ export function ProductsTable({
         toast.danger(result.error);
         return;
       }
-      router.refresh();
     });
   }
 

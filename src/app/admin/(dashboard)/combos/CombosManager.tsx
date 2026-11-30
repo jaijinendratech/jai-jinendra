@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { formatINR } from "@/lib/format";
 import { RequiredMark } from "@/components/shared/RequiredMark";
@@ -56,7 +55,6 @@ function ComboFormFields({
   combo?: AdminComboBox | null;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -65,7 +63,6 @@ function ComboFormFields({
         setError(null);
         try {
           await saveComboAction(formData);
-          router.refresh();
           toast.success(combo ? "Combo updated" : "Combo created");
           onSaved?.();
         } catch (err) {

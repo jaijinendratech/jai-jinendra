@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import {
@@ -39,7 +38,6 @@ function SubcategoryForm({
   subcategory?: AdminSubcategoryRow | null;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [title, setTitle] = useState(subcategory?.title ?? "");
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +47,6 @@ function SubcategoryForm({
         setError(null);
         try {
           await saveSubcategoryAction(formData);
-          router.refresh();
           toast.success(subcategory ? "Subcategory updated" : "Subcategory created");
           onSaved?.();
         } catch (err) {

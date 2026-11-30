@@ -27,5 +27,5 @@ async function loadSearchIndex(): Promise<SearchProductHit[]> {
 export const getCachedProductSearchIndex = unstable_cache(
   loadSearchIndex,
   ["product-search-index"],
-  { revalidate: 60, tags: ["products"] },
+  { revalidate: 3600, tags: ["products"] },
 );

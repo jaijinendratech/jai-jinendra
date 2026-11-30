@@ -1,17 +1,16 @@
 import { Suspense } from "react";
-import { CatalogueFilters } from "@/components/catalogue/CatalogueFilters";
 import {
-  CategoryPillRow,
-  type CategoryPill,
-} from "@/components/catalogue/CategoryPillRow";
+  CategoryCatalogue,
+  CategoryCatalogueView,
+} from "@/components/catalogue/CategoryCatalogue";
 import { CatalogueSections } from "@/components/catalogue/CatalogueSections";
 import { PuritySealCertification } from "@/components/catalogue/PuritySealCertification";
-import { FilterableCatalogueGrid } from "@/components/catalogue/FilterableCatalogueGrid";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { bakeryUspBadges, namkeenUspBadges, priceRanges } from "@/data/catalogue";
 import type {
   CatalogueSection,
   CatalogueSpecialtyFilter,
+  StorefrontChild,
 } from "@/lib/catalog/queries";
 import type { CategoryId, Product } from "@/types/catalog";
 
@@ -20,7 +19,8 @@ export function CataloguePageView({
   activeCategory,
   activeCategorySlug = "",
   categoryTitle,
-  childPills = [],
+  subcategories = [],
+  pathname = "/catalogue",
   sections,
   specialty = [],
 }: {
@@ -28,7 +28,10 @@ export function CataloguePageView({
   activeCategory: CategoryId | "all";
   activeCategorySlug?: string;
   categoryTitle?: string;
-  childPills?: CategoryPill[];
+  /** Subcategory pills; the `?sub=` choice is applied client-side. */
+  subcategories?: StorefrontChild[];
+  /** Requested listing path, for pill and filter links. */
+  pathname?: string;
   sections?: CatalogueSection[];
   specialty?: CatalogueSpecialtyFilter[];
 }) {
@@ -39,6 +42,16 @@ export function CataloguePageView({
       : activeCategorySlug === "namkeen"
         ? namkeenUspBadges
         : null;
+
+  const listingProps = {
+    products,
+    subcategories,
+    pathname,
+    pillLabel: `${categoryTitle ?? "Category"} sections`,
+    specialty,
+    prices: priceRanges,
+    activeSlug: activeCategorySlug || String(activeCategory),
+  };
 
   return (
     <main className="container-jj py-6 md:py-8">
@@ -62,34 +75,13 @@ export function CataloguePageView({
       {overview && sections ? (
         <CatalogueSections sections={sections} />
       ) : (
-        <>
-          <CategoryPillRow
-            label={`${categoryTitle ?? "Category"} sections`}
-            pills={childPills}
-            className="mb-6"
-          />
-
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-            <Suspense fallback={null}>
-              <CatalogueFilters
-                specialty={specialty}
-                products={products}
-                prices={priceRanges}
-                activeSlug={activeCategorySlug || String(activeCategory)}
-              />
-            </Suspense>
-
-            <Suspense
-              fallback={
-                <p className="lg:col-span-9 text-sm text-on-surface-variant">
-                  Loading…
-                </p>
-              }
-            >
-              <FilterableCatalogueGrid products={products} />
-            </Suspense>
-          </div>
-        </>
+        // Fallback is the same listing, unfiltered and server-rendered, so the
+        // cached HTML still carries every product for crawlers and first paint.
+        <Suspense
+          fallback={<CategoryCatalogueView {...listingProps} search="" />}
+        >
+          <CategoryCatalogue {...listingProps} />
+        </Suspense>
       )}
     </main>
   );

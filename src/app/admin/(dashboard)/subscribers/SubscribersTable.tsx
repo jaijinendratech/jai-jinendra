@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import {
   sendBroadcastAction,
@@ -32,7 +31,6 @@ export function SubscribersTable({
   subscribers: AdminSubscriber[];
   broadcastsReady: boolean;
 }) {
-  const router = useRouter();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [composeOpen, setComposeOpen] = useState(false);
@@ -97,7 +95,6 @@ export function SubscribersTable({
             : `Sent to ${result.sent} subscribers`,
         );
         setComposeOpen(false);
-        router.refresh();
       } else {
         toast.danger(result.error ?? "Could not send the email.");
       }

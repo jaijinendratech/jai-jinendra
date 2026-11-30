@@ -238,6 +238,18 @@ export type DashboardKpis = {
 export type SeriesPoint = { date: string; value: number };
 export type NamedCount = { name: string; value: number };
 
+/**
+ * The 019 aggregate RPCs replace full `orders` scans. If one is missing the
+ * fallback below it quietly reads every order on each admin render, so make
+ * that visible in function logs: apply supabase/migrations/019 when seen.
+ */
+function warnAggregateFallback(rpc: string, error: { message: string } | null) {
+  console.error(
+    `[admin] ${rpc} RPC unavailable, falling back to a full orders scan. Apply migration 019.`,
+    error?.message ?? "no data",
+  );
+}
+
 function startOfDay(d = new Date()) {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
@@ -316,6 +328,7 @@ export async function getDashboardKpis(): Promise<DashboardKpis> {
   const { data, error } = await admin.rpc("admin_dashboard_kpis");
 
   if (error || !data) {
+    warnAggregateFallback("admin_dashboard_kpis", error);
     // Fallback: lightweight counts only (no full order dump)
     const [
       { count: ordersTotal },
@@ -415,6 +428,7 @@ const getDailyOrderTotals = cache(
     }
 
     // Fallback until migration 019 is applied (row-capped by PostgREST).
+    warnAggregateFallback("admin_order_daily_series", error);
     const { data: rows } = await admin
       .from("orders")
       .select("total_paise, created_at, status")
@@ -483,6 +497,7 @@ export async function getOrderStatusDistribution(): Promise<NamedCount[]> {
   }
 
   // Fallback until migration 019 is applied (row-capped by PostgREST).
+  warnAggregateFallback("admin_order_status_counts", error);
   const { data } = await admin.from("orders").select("status");
   const map = new Map<string, number>();
   for (const o of data ?? []) {
@@ -545,6 +560,7 @@ export async function getTopProducts(limit = 5) {
   }
 
   // Fallback until migration 019 is applied (row-capped by PostgREST).
+  warnAggregateFallback("admin_top_products", error);
   const { data } = await admin
     .from("order_items")
     .select("name_snapshot, qty, unit_price_paise, variant_id");
@@ -1479,6 +1495,7 @@ async function customerOrderStats() {
   }
 
   // Fallback until migration 019 is applied (row-capped by PostgREST).
+  warnAggregateFallback("admin_customer_order_stats", error);
   const { data: orders } = await admin
     .from("orders")
     .select("user_id, total_paise, customer_email, status");
@@ -1927,7 +1944,8 @@ export async function getContentBlock(pageKey: string, sectionKey: string) {
 export const getStorefrontContentBlock = unstable_cache(
   getContentBlock,
   ["content-block"],
-  { revalidate: 300, tags: ["content"] },
+  // Content only changes through admin saves, which revalidateTag("content").
+  { revalidate: 86400, tags: ["content"] },
 );
 
 type ContentReadOptions = { cached?: boolean };

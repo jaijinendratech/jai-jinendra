@@ -199,6 +199,34 @@ function mapDbProduct(row: DbProductRow): Product {
   };
 }
 
+/**
+ * Listing shape for grids, home sections, combos and related products.
+ * Cached listing entries are rewritten on every revalidation and serialised
+ * into each page's RSC payload, and ISR writes are billed by size, so drop
+ * what only the product page (getProductBySlug, full shape) shows: long HTML
+ * description, SEO copy, ingredients, shipping notes and the image gallery.
+ * Keeps filterable attributes and spiceNote, which the catalogue filters use.
+ */
+function toListingProduct(product: Product): Product {
+  return {
+    ...product,
+    longDescription: undefined,
+    seoTitle: undefined,
+    seoDescription: undefined,
+    highlights: undefined,
+    shippingTitle: undefined,
+    shippingNote: undefined,
+    ingredients: undefined,
+    shelfLife: undefined,
+    origin: undefined,
+    dietary: undefined,
+    images: product.images?.slice(0, 1),
+    attributes: product.attributes?.filter(
+      (attr) => attr.filterable && attr.filterGroup?.trim(),
+    ),
+  };
+}
+
 /** Legacy mock mapper for static catalogue data. */
 function mapMockProduct(p: Product): Product {
   const categorySlug =
@@ -318,7 +346,9 @@ async function getPublishedProductsUncached(): Promise<Product[]> {
     .order("name");
 
   if (error || !data?.length) return [];
-  return (data as unknown as DbProductRow[]).map(mapDbProduct);
+  return (data as unknown as DbProductRow[])
+    .map(mapDbProduct)
+    .map(toListingProduct);
 }
 
 async function getProductBySlugUncached(
@@ -401,7 +431,8 @@ async function getProductsByCategoryUncached(
   const allowed = new Set(categorySlugs);
   return (data as unknown as DbProductRow[])
     .map(mapDbProduct)
-    .filter((product) => allowed.has(productCategorySlug(product)));
+    .filter((product) => allowed.has(productCategorySlug(product)))
+    .map(toListingProduct);
 }
 
 export type StorefrontChild = {
@@ -596,7 +627,8 @@ async function getProductsBySubcategoryUncached(
         allowedCategories.has(productCategorySlug(product)) &&
         subSlug === subcategorySlug
       );
-    });
+    })
+    .map(toListingProduct);
 }
 
 export async function searchProducts(query: string): Promise<Product[]> {
@@ -924,8 +956,16 @@ export async function isGajakCategoryPublished(): Promise<boolean> {
 
 // Cached public reads: cookieless + tagged so catalog pages stop hitting
 // Postgres on every request. Admin actions call revalidateTag("products" |
-// "categories"), see lib/admin/actions.ts.
-const CATALOG_REVALIDATE_SECONDS = 60;
+// "categories"), see lib/admin/actions.ts, so these windows only bound how
+// stale data can get without an admin edit (e.g. stock sold through checkout,
+// which checkout itself still enforces).
+//
+// Keep these long: unstable_cache's revalidate also becomes the ISR interval
+// of every page that reads it, and StorefrontChrome (every storefront page)
+// reads the category entries. Each ISR regeneration is a billed write.
+const CATALOG_REVALIDATE_SECONDS = 3600;
+/** Category/taxonomy rows change only through admin actions (tag-invalidated). */
+const TAXONOMY_REVALIDATE_SECONDS = 86400;
 
 export const getPublishedProducts = unstable_cache(
   getPublishedProductsUncached,
@@ -954,7 +994,7 @@ export const getProductsBySubcategory = unstable_cache(
 export const getHomeCategoryTiles = unstable_cache(
   getHomeCategoryTilesUncached,
   ["catalog:home-category-tiles"],
-  { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["categories"] },
+  { revalidate: TAXONOMY_REVALIDATE_SECONDS, tags: ["categories"] },
 );
 
 export const getCatalogueSpecialtyFilters = unstable_cache(
@@ -966,13 +1006,13 @@ export const getCatalogueSpecialtyFilters = unstable_cache(
 export const getSpecialAttentionCategories = unstable_cache(
   getSpecialAttentionCategoriesUncached,
   ["catalog:special-attention"],
-  { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["categories"] },
+  { revalidate: TAXONOMY_REVALIDATE_SECONDS, tags: ["categories"] },
 );
 
 const loadPublishedTaxonomyCached = unstable_cache(
   loadPublishedTaxonomyUncached,
   ["catalog:taxonomy"],
-  { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["categories"] },
+  { revalidate: TAXONOMY_REVALIDATE_SECONDS, tags: ["categories"] },
 );
 
 async function loadPublishedTaxonomy(): Promise<PublishedTaxonomy | null> {
@@ -987,7 +1027,30 @@ async function loadPublishedTaxonomy(): Promise<PublishedTaxonomy | null> {
 const loadCategoryPublishEntriesCached = unstable_cache(
   loadCategoryPublishEntries,
   ["catalog:category-publish-map"],
-  { revalidate: CATALOG_REVALIDATE_SECONDS, tags: ["categories"] },
+  { revalidate: TAXONOMY_REVALIDATE_SECONDS, tags: ["categories"] },
+);
+
+/** Slugs + last edit time of published products, for sitemap.xml. */
+async function getProductSitemapEntriesUncached(): Promise<
+  { slug: string; updatedAt: string | null }[]
+> {
+  if (!isSupabaseConfigured()) {
+    return catalogueProducts.map((p) => ({ slug: p.slug, updatedAt: null }));
+  }
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("slug, updated_at")
+    .eq("published", true)
+    .order("sort_order");
+  if (error || !data) return [];
+  return data.map((row) => ({ slug: row.slug, updatedAt: row.updated_at }));
+}
+
+export const getProductSitemapEntries = unstable_cache(
+  getProductSitemapEntriesUncached,
+  ["catalog:sitemap-entries"],
+  { revalidate: TAXONOMY_REVALIDATE_SECONDS, tags: ["products"] },
 );
 
 /** `true` / `false` when a category row exists; omitted when there is no row. */

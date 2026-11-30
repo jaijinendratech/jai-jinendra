@@ -5,7 +5,6 @@ import { toast } from "@heroui/react";
 import { cn } from "@/lib/cn";
 import { statusBadgeClass, type StatusBadgeKind } from "@/lib/admin/status";
 import { isNextRedirectError } from "@/lib/admin/is-redirect-error";
-import { useRouter } from "next/navigation";
 
 export type AdminStatusOption = { value: string; label: string };
 
@@ -50,7 +49,6 @@ export function AdminStatusSelect({
   const formRef = useRef<HTMLFormElement>(null);
   const [current, setCurrent] = useState(value);
   const [pending, startTransition] = useTransition();
-  const router = useRouter();
 
   return (
     <form
@@ -65,7 +63,6 @@ export function AdminStatusSelect({
           try {
             await action(fd);
             toast.success("Status updated");
-            router.refresh();
           } catch (err) {
             if (isNextRedirectError(err)) throw err;
             toast.danger(

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import type {
@@ -174,7 +173,6 @@ function VariantEditor({
   onSaved: () => void;
   onCancel?: () => void;
 }) {
-  const router = useRouter();
   const isEdit = Boolean(variant);
 
   return (
@@ -182,7 +180,6 @@ function VariantEditor({
       action={async (fd) => {
         try {
           await saveVariantAction(fd);
-          router.refresh();
           onSaved();
         } catch (error) {
           if (isNextRedirectError(error)) throw error;
@@ -335,7 +332,6 @@ export function ProductForm({
   onCreated?: (productId: string) => void;
   onModalRefresh?: () => void;
 }) {
-  const router = useRouter();
   const isNew = !product;
   const isModal = layout === "modal";
   const [name, setName] = useState(product?.name ?? "");
@@ -380,7 +376,6 @@ export function ProductForm({
         return;
       }
       if (result && "productId" in result && result.productId) {
-        router.refresh();
         toast.success(result.created ? "Product created" : "Product saved");
         if (result.created && onCreated) {
           onCreated(result.productId);
@@ -406,7 +401,6 @@ export function ProductForm({
     setFormError(null);
     try {
       await action(formData);
-      router.refresh();
       toast.success("Changes saved");
       onModalRefresh?.();
       return true;

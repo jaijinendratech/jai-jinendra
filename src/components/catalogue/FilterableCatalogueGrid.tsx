@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import { useSearchParams } from "next/navigation";
 import { LazyProductGrid } from "@/components/products/LazyProductGrid";
 import { CatalogueGiftBanner } from "@/components/catalogue/CatalogueGiftBanner";
 import { CataloguePagination } from "@/components/catalogue/CatalogueToolbar";
@@ -25,8 +24,19 @@ function matchesPrice(product: Product, rangeId: string | null): boolean {
   }
 }
 
-export function FilterableCatalogueGrid({ products }: { products: Product[] }) {
-  const searchParams = useSearchParams();
+/**
+ * `search` is the URL query string (without "?"). It is passed in rather than
+ * read with useSearchParams() so the same grid can be server-rendered as the
+ * unfiltered Suspense fallback of a statically cached catalogue page.
+ */
+export function FilterableCatalogueGrid({
+  products,
+  search,
+}: {
+  products: Product[];
+  search: string;
+}) {
+  const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const attr = searchParams.get("attr");
   const spice = searchParams.get("spice");
   const price = searchParams.get("price");

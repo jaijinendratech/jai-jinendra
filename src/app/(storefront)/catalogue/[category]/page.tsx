@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CataloguePageView } from "@/components/catalogue/CataloguePageView";
-import { hrefWithSub } from "@/components/catalogue/CategoryPillRow";
 import {
   catalogueMeta,
   cataloguePills,
@@ -26,18 +25,16 @@ import {
 import { categories, siteConfig } from "@/data/home";
 import type { CategoryId } from "@/types/catalog";
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
+/**
+ * No searchParams here: reading them would render this page per request.
+ * `?sub=` and the attr/spice/price filters are applied client-side by
+ * CategoryCatalogue, so each category is one cached ISR page.
+ */
 type Props = {
   params: Promise<{ category: string }>;
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
-
-function readParam(value: string | string[] | undefined): string | null {
-  const raw = Array.isArray(value) ? value[0] : value;
-  const trimmed = raw?.trim();
-  return trimmed ? trimmed : null;
-}
 
 function categoryTitle(resolvedSlug: string): string {
   if (resolvedSlug === GAJAK_LISTING_SLUG) return GAJAK_LISTING_TITLE;
@@ -81,10 +78,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function CatalogueCategoryPage({
-  params,
-  searchParams,
-}: Props) {
+export default async function CatalogueCategoryPage({ params }: Props) {
   const { category: raw } = await params;
   const resolved = resolveCategorySlug(raw);
   if (!resolved) {
@@ -98,6 +92,7 @@ export default async function CatalogueCategoryPage({
         products={festive.products}
         activeCategory="all"
         categoryTitle={festive.title}
+        pathname={`/catalogue/${raw}`}
         specialty={specialty}
       />
     );
@@ -106,40 +101,15 @@ export default async function CatalogueCategoryPage({
     notFound();
   }
 
-  const query = await searchParams;
-  const requestedSub = readParam(query.sub);
-  const [children, specialty] = await Promise.all([
+  const [children, specialty, products] = await Promise.all([
     getStorefrontCategoryChildren(resolved),
     getCatalogueSpecialtyFilters(),
+    getCategoryListingProducts(resolved, null),
   ]);
-  const activeSub =
-    requestedSub && children.some((child) => child.slug === requestedSub)
-      ? requestedSub
-      : null;
-
-  const products = await getCategoryListingProducts(resolved, activeSub);
-  if (!activeSub && products.length === 0) notFound();
+  if (products.length === 0) notFound();
 
   const activeCategory = dbSlugToCategoryId(resolved) as CategoryId;
   const title = categoryTitle(resolved);
-  const pathname = `/catalogue/${raw}`;
-  const childPills =
-    children.length === 0
-      ? []
-      : [
-          {
-            key: "all",
-            label: "All",
-            href: hrefWithSub(pathname, query, null),
-            active: !activeSub,
-          },
-          ...children.map((child) => ({
-            key: child.slug,
-            label: child.title,
-            href: hrefWithSub(pathname, query, child.slug),
-            active: activeSub === child.slug,
-          })),
-        ];
 
   return (
     <CataloguePageView
@@ -148,7 +118,8 @@ export default async function CatalogueCategoryPage({
         activeCategory === "combos" ? "tea-time-bites" : activeCategory
       }
       categoryTitle={title}
-      childPills={childPills}
+      subcategories={children}
+      pathname={`/catalogue/${raw}`}
       activeCategorySlug={resolved}
       specialty={specialty}
     />

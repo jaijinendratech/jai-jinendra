@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { markReadyToShipAction } from "@/lib/admin/actions";
 import { AdminFormSubmitButton } from "@/components/admin/AdminIconButton";
@@ -17,7 +16,6 @@ export function ReadyToShipForm({
   orderId: string;
   retry?: boolean;
 }) {
-  const router = useRouter();
   return (
     <form
       action={async (formData) => {
@@ -31,7 +29,6 @@ export function ReadyToShipForm({
         } else {
           toast.danger(result.error ?? "Could not request the pickup.");
         }
-        router.refresh();
       }}
     >
       <input type="hidden" name="orderId" value={orderId} />

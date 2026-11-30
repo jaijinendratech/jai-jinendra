@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCartSummary, upsertCartItem } from "@/lib/cart/cart-service";
+import { peekCartSummary, upsertCartItem } from "@/lib/cart/cart-service";
 import { isSupabaseConfigured } from "@/lib/env";
 import { cartLineSchema, zodErrorMessage } from "@/lib/validation/schemas";
 
@@ -17,7 +17,7 @@ export async function GET() {
   }
 
   try {
-    const cart = await getCartSummary();
+    const cart = await peekCartSummary();
     return NextResponse.json(cart);
   } catch (err) {
     return NextResponse.json(

@@ -140,9 +140,29 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+/**
+ * Proxy runs as a Node function before the CDN cache, so a broad matcher bills
+ * an invocation (plus a Supabase auth call) for every cached page view and
+ * every <Link> prefetch. Match only the routes that need it:
+ * - role gating / redirects (admin, account, checkout, login),
+ * - the trusted admin header that /api/admin/* relies on (admin-api-auth.ts):
+ *   keep /api/admin matched or a client could spoof that header,
+ * - session refresh for code that reads the Supabase session (cart page and
+ *   the customer order/checkout/coupon APIs, auth callback).
+ * Static storefront pages never read cookies and stay proxy-free.
+ * api/cart does its own session lookup and is intentionally not matched.
+ */
 export const config = {
   matcher: [
-    // api/cart does its own session lookup; skipping it saves two auth round-trips per add.
-    "/((?!_next/static|_next/image|favicon.ico|images/|brand/|api/webhooks|api/cart).*)",
+    "/admin/:path*",
+    "/api/admin/:path*",
+    "/account/:path*",
+    "/checkout/:path*",
+    "/login/:path*",
+    "/cart",
+    "/auth/:path*",
+    "/api/orders/:path*",
+    "/api/checkout/:path*",
+    "/api/coupons/:path*",
   ],
 };

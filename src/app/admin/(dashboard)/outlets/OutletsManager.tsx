@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import { saveOutletAction, setOutletPublishedAction } from "@/lib/admin/actions";
@@ -48,7 +47,6 @@ function OutletFormFields({
   outlet?: AdminOutletRow | null;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -57,7 +55,6 @@ function OutletFormFields({
         setError(null);
         try {
           await saveOutletAction(formData);
-          router.refresh();
           toast.success(outlet ? "Outlet updated" : "Outlet created");
           onSaved?.();
         } catch (err) {
