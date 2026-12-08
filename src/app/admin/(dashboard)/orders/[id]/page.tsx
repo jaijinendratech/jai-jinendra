@@ -20,9 +20,10 @@ import {
 import { AdminFormSubmitButton } from "@/components/admin/AdminIconButton";
 import { CreateShipmentForm } from "@/components/admin/CreateShipmentForm";
 import { ReadyToShipForm } from "@/components/admin/ReadyToShipForm";
+import { isShippableOrder } from "@/lib/orders/shipment-queue";
 import { AdminStatusSelect } from "@/components/admin/AdminStatusSelect";
+import { orderStatusOptions } from "@/lib/admin/order-rules";
 import {
-  ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
@@ -65,7 +66,9 @@ export default async function AdminOrderDetailPage({
               fields={{ orderId: order.dbId }}
               value={order.status}
               kind="order"
-              options={ORDER_STATUSES.map((s) => ({
+              // Cancelled is final (stock returned, payment refunded).
+              disabled={order.status === "cancelled"}
+              options={orderStatusOptions(order.status).map((s) => ({
                 value: s,
                 label: ORDER_STATUS_LABELS[s],
               }))}
@@ -209,20 +212,37 @@ export default async function AdminOrderDetailPage({
 
       {supabase ? (
         <AdminCard title="Shipping">
-            {integrations.shiprocket && !order.shipmentId && !order.awbCode ? (
+            {integrations.shiprocket &&
+            !order.shipmentId &&
+            !order.awbCode &&
+            isShippableOrder({
+              status: order.status,
+              payment_status: order.paymentStatus,
+              payment_method: order.paymentMethod,
+            }) ? (
               <div className="mb-6">
                 {order.shippingError ? (
                   <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     Automatic shipment failed: {order.shippingError}
                   </p>
-                ) : null}
+                ) : order.shippingStatus === "creating" ? (
+                  <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    A shipment attempt started but has not finished. If this
+                    persists for more than a minute, reset and retry below.
+                  </p>
+                ) : (
+                  <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    This order is not in Shiprocket yet.
+                  </p>
+                )}
                 <p className="mb-3 text-xs text-on-surface-variant">
                   A Shiprocket order is created automatically once the order is
-                  paid. If it failed, fix the cause and retry
-                  here. Requires a valid Shiprocket API user in env.
+                  paid. If it failed, fix the cause (for example recharge the
+                  Shiprocket wallet) and retry here.
                 </p>
                 <CreateShipmentForm
                   orderId={order.dbId}
+                  stuck={order.shippingStatus === "creating"}
                   label={order.shippingError ? "Retry Shiprocket shipment" : "Create Shiprocket shipment"}
                 />
               </div>

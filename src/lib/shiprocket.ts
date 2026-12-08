@@ -48,6 +48,23 @@ export function isShiprocketConfigured(): boolean {
   );
 }
 
+/**
+ * Per-request ceiling. Shipments are created inside `after()`: a hung
+ * Shiprocket call would otherwise run until the function is killed, leaving
+ * the order stuck in shipping_status "creating" with no error recorded.
+ */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Shiprocket HTTP failure; `status` lets callers retry auth failures. */
+export class ShiprocketError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ShiprocketError";
+    this.status = status;
+  }
+}
+
 async function shiprocketFetch<T>(
   path: string,
   init: RequestInit & { token?: string } = {},
@@ -57,7 +74,26 @@ async function shiprocketFetch<T>(
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const res = await fetch(`${BASE}${path}`, { ...rest, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...rest,
+      headers,
+      signal: rest.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new ShiprocketError(
+        `Shiprocket did not respond within ${REQUEST_TIMEOUT_MS / 1000}s (${path.split("?")[0]}).`,
+        0,
+      );
+    }
+    throw new ShiprocketError(
+      `Could not reach Shiprocket: ${err instanceof Error ? err.message : String(err)}`,
+      0,
+    );
+  }
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -74,10 +110,32 @@ async function shiprocketFetch<T>(
       typeof (data as { message: unknown }).message === "string"
         ? (data as { message: string }).message
         : `Shiprocket ${res.status}`;
-    throw new Error(msg);
+    throw new ShiprocketError(msg, res.status);
   }
 
   return data as T;
+}
+
+function isAuthError(err: unknown): boolean {
+  return err instanceof ShiprocketError && err.status === 401;
+}
+
+/**
+ * Run `fn` with a Shiprocket token; if Shiprocket rejects it (revoked, or the
+ * API user's password changed) log in again once and retry. Without this a
+ * cached-but-dead token fails every shipment until it expires (up to 9 days).
+ */
+async function withShiprocketAuth<T>(
+  fn: (token: string) => Promise<T>,
+): Promise<T> {
+  const token = await getShiprocketToken();
+  try {
+    return await fn(token);
+  } catch (err) {
+    if (!isAuthError(err)) throw err;
+    console.warn("[shiprocket] token rejected, logging in again");
+    return fn(await getShiprocketToken(true));
+  }
 }
 
 async function loadStoredToken(): Promise<TokenCache | null> {
@@ -135,10 +193,20 @@ export async function getShiprocketToken(force = false): Promise<string> {
   }
 
   const { email, password } = credentials();
-  const data = await shiprocketFetch<{ token?: string }>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
+  let data: { token?: string };
+  try {
+    data = await shiprocketFetch<{ token?: string }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new ShiprocketError(
+      `Shiprocket login failed: ${message}`,
+      // A rejected login is a config problem, not a stale token: never retry it.
+      err instanceof ShiprocketError && err.status !== 401 ? err.status : 0,
+    );
+  }
 
   if (!data?.token) {
     throw new Error("Shiprocket login did not return a token.");
@@ -253,20 +321,70 @@ export async function createShiprocketShipment(params: {
     throw new Error("Order has no items to ship.");
   }
 
-  const token = await getShiprocketToken();
-  const pickup = await resolvePickupLocation(token);
+  // Validate locally before any network call so the stored error is the real cause.
   const { first, last } = splitName(params.address.name);
   const phone = params.address.phone.replace(/\D/g, "").slice(-10);
   if (phone.length !== 10) {
     throw new Error("Customer phone must be a valid 10-digit Indian mobile.");
   }
+  const missing = (
+    [
+      ["address line 1", params.address.line1],
+      ["city", params.address.city],
+      ["state", params.address.state],
+    ] as const
+  )
+    .filter(([, value]) => !value?.trim())
+    .map(([label]) => label);
+  if (missing.length) {
+    throw new Error(`Shipping address is missing: ${missing.join(", ")}.`);
+  }
+  if (!/^\d{6}$/.test(params.address.pincode.trim())) {
+    throw new Error("Shipping pincode must be 6 digits.");
+  }
+
+  const channelOrderId = shiprocketChannelOrderId(params.orderNumber);
+
+  return withShiprocketAuth((token) =>
+    createShipmentWithToken(token, params, {
+      channelOrderId,
+      first,
+      last,
+      phone,
+    }),
+  );
+}
+
+async function createShipmentWithToken(
+  token: string,
+  params: Parameters<typeof createShiprocketShipment>[0],
+  prepared: { channelOrderId: string; first: string; last: string; phone: string },
+): Promise<ShiprocketCreateResult> {
+  const { channelOrderId, first, last, phone } = prepared;
+
+  // Idempotency on Shiprocket's side: if an earlier attempt created the order
+  // but never saved the shipment id (function killed, DB write failed), link
+  // that order instead of creating a duplicate.
+  const existing = await findExistingShiprocketShipment(channelOrderId, token);
+  if (existing) {
+    console.info(
+      JSON.stringify({
+        event: "shiprocket_existing_order_linked",
+        channel_order_id: channelOrderId,
+        shipment_id: existing.shipmentId,
+      }),
+    );
+    return finishShipment(token, existing, { reused: true });
+  }
+
+  const pickup = await resolvePickupLocation(token);
 
   const couponDiscount = Math.max(0, params.couponDiscountRupees ?? 0);
   const prepaidDiscount = Math.max(0, params.prepaidDiscountRupees ?? 0);
   const totalDiscount = Math.round(couponDiscount + prepaidDiscount);
 
   const payload = {
-    order_id: params.orderNumber.replace(/[^a-zA-Z0-9-_]/g, "").slice(0, 50),
+    order_id: channelOrderId,
     order_date: formatOrderDate(params.orderDate),
     pickup_location: pickup,
     billing_customer_name: first,
@@ -312,13 +430,36 @@ export async function createShiprocketShipment(params: {
     );
   }
 
-  let awbCode = created.awb_code ?? null;
-  let courierName = created.courier_name ?? null;
+  return finishShipment(token, {
+    shiprocketOrderId: created.order_id ?? null,
+    shipmentId: String(shipmentId),
+    awbCode: created.awb_code || null,
+    courierName: created.courier_name || null,
+    raw: created,
+  });
+}
+
+type ShipmentCore = {
+  shiprocketOrderId: number | string | null;
+  shipmentId: string;
+  awbCode: string | null;
+  courierName: string | null;
+  raw: unknown;
+};
+
+/** Best-effort AWB assignment, then the shape stored on the order. */
+async function finishShipment(
+  token: string,
+  core: ShipmentCore,
+  options: { reused?: boolean } = {},
+): Promise<ShiprocketCreateResult> {
+  let awbCode = core.awbCode;
+  let courierName = core.courierName;
 
   if (!awbCode) {
     // Non-fatal here: the order exists, admin can retry via "Ready to ship".
     try {
-      const assigned = await assignAwb(String(shipmentId), token);
+      const assigned = await assignAwb(core.shipmentId, token);
       awbCode = assigned.awbCode;
       courierName = assigned.courierName ?? courierName;
     } catch (err) {
@@ -334,14 +475,92 @@ export async function createShiprocketShipment(params: {
     : null;
 
   return {
-    shiprocketOrderId: created.order_id ?? null,
-    shipmentId: String(shipmentId),
+    shiprocketOrderId: core.shiprocketOrderId,
+    shipmentId: core.shipmentId,
     awbCode,
     courierName,
     trackingUrl,
     shippingStatus: awbCode ? "awb_assigned" : "created",
-    raw: created,
+    raw: options.reused ? { reused: true, order: core.raw } : core.raw,
   };
+}
+
+/** Channel order id sent to Shiprocket (the storefront order number, sanitised). */
+export function shiprocketChannelOrderId(orderNumber: string): string {
+  return orderNumber.replace(/[^a-zA-Z0-9-_]/g, "").slice(0, 50);
+}
+
+type ShiprocketListedShipment = {
+  id?: number | string | null;
+  awb?: string | null;
+  awb_code?: string | null;
+  courier?: string | null;
+  courier_name?: string | null;
+};
+
+type ShiprocketListedOrder = {
+  id?: number | string | null;
+  channel_order_id?: string | null;
+  status?: string | null;
+  shipments?: ShiprocketListedShipment[] | ShiprocketListedShipment | null;
+};
+
+/**
+ * Pick the live Shiprocket order whose channel order id is exactly ours from
+ * a `GET /orders?search=` response. Cancelled orders are ignored so a retry
+ * after an admin cancelled the Shiprocket order creates a fresh one.
+ */
+export function pickExistingShipment(
+  response: unknown,
+  channelOrderId: string,
+): ShipmentCore | null {
+  const list = (response as { data?: unknown } | null)?.data;
+  if (!Array.isArray(list)) return null;
+
+  for (const entry of list as ShiprocketListedOrder[]) {
+    if (!entry || entry.channel_order_id !== channelOrderId) continue;
+    if (String(entry.status ?? "").toUpperCase().includes("CANCEL")) continue;
+
+    const shipment = Array.isArray(entry.shipments)
+      ? entry.shipments[0]
+      : entry.shipments;
+    const shipmentId = shipment?.id;
+    if (shipmentId == null || shipmentId === "") continue;
+
+    return {
+      shiprocketOrderId: entry.id ?? null,
+      shipmentId: String(shipmentId),
+      awbCode: shipment?.awb_code || shipment?.awb || null,
+      courierName: shipment?.courier_name || shipment?.courier || null,
+      raw: entry,
+    };
+  }
+  return null;
+}
+
+/**
+ * Look the order up in Shiprocket before creating it. Lookup failures are not
+ * fatal (we fall through to create, as before), except an auth failure, which
+ * is rethrown so `withShiprocketAuth` can log in again.
+ */
+async function findExistingShiprocketShipment(
+  channelOrderId: string,
+  token: string,
+): Promise<ShipmentCore | null> {
+  try {
+    const res = await shiprocketFetch<unknown>(
+      `/orders?search=${encodeURIComponent(channelOrderId)}&per_page=10`,
+      { method: "GET", token },
+    );
+    return pickExistingShipment(res, channelOrderId);
+  } catch (err) {
+    if (isAuthError(err)) throw err;
+    console.warn(
+      "[shiprocket] existing-order lookup failed, creating:",
+      err instanceof Error ? err.message : err,
+    );
+    return null;
+  }
 }
 
 /**
@@ -352,15 +571,15 @@ export async function assignAwb(
   shipmentId: string,
   existingToken?: string,
 ): Promise<{ awbCode: string; courierName: string | null }> {
-  const token = existingToken ?? (await getShiprocketToken());
-  const assigned = await shiprocketFetch<AssignAwbResponse>(
-    "/courier/assign/awb",
-    {
+  const request = (token: string) =>
+    shiprocketFetch<AssignAwbResponse>("/courier/assign/awb", {
       method: "POST",
       token,
       body: JSON.stringify({ shipment_id: shipmentId }),
-    },
-  );
+    });
+  const assigned = existingToken
+    ? await request(existingToken)
+    : await withShiprocketAuth(request);
   const awbCode = assigned.response?.data?.awb_code ?? null;
   if (!awbCode) {
     throw new Error(
@@ -393,14 +612,12 @@ type GeneratePickupResponse = {
 
 /** Ask Shiprocket's courier to collect the parcel from the pickup location. */
 export async function generatePickup(shipmentId: string): Promise<PickupResult> {
-  const token = await getShiprocketToken();
-  const res = await shiprocketFetch<GeneratePickupResponse>(
-    "/courier/generate/pickup",
-    {
+  const res = await withShiprocketAuth((token) =>
+    shiprocketFetch<GeneratePickupResponse>("/courier/generate/pickup", {
       method: "POST",
       token,
       body: JSON.stringify({ shipment_id: [Number(shipmentId) || shipmentId] }),
-    },
+    }),
   );
   if (res.pickup_status !== undefined && res.pickup_status !== 1) {
     throw new Error(
@@ -415,14 +632,15 @@ export async function generatePickup(shipmentId: string): Promise<PickupResult> 
 
 /** Shipping label PDF url for a shipment (null when Shiprocket can't produce one yet). */
 export async function generateLabel(shipmentId: string): Promise<string | null> {
-  const token = await getShiprocketToken();
-  const res = await shiprocketFetch<{ label_created?: number; label_url?: string }>(
-    "/courier/generate/label",
-    {
-      method: "POST",
-      token,
-      body: JSON.stringify({ shipment_id: [Number(shipmentId) || shipmentId] }),
-    },
+  const res = await withShiprocketAuth((token) =>
+    shiprocketFetch<{ label_created?: number; label_url?: string }>(
+      "/courier/generate/label",
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify({ shipment_id: [Number(shipmentId) || shipmentId] }),
+      },
+    ),
   );
   return res.label_url || null;
 }
@@ -431,14 +649,15 @@ export async function generateLabel(shipmentId: string): Promise<string | null> 
 export async function generateManifest(
   shipmentId: string,
 ): Promise<string | null> {
-  const token = await getShiprocketToken();
-  const res = await shiprocketFetch<{ status?: number; manifest_url?: string }>(
-    "/manifests/generate",
-    {
-      method: "POST",
-      token,
-      body: JSON.stringify({ shipment_id: [Number(shipmentId) || shipmentId] }),
-    },
+  const res = await withShiprocketAuth((token) =>
+    shiprocketFetch<{ status?: number; manifest_url?: string }>(
+      "/manifests/generate",
+      {
+        method: "POST",
+        token,
+        body: JSON.stringify({ shipment_id: [Number(shipmentId) || shipmentId] }),
+      },
+    ),
   );
   return res.manifest_url || null;
 }

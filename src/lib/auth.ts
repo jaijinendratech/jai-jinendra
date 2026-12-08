@@ -17,6 +17,19 @@ import {
 } from "@/lib/safe-redirect";
 import type { UserRole } from "@/types/database";
 import { getFixedOtp, isFixedOtpEnabled } from "@/lib/auth-config";
+import {
+  authErrorKind,
+  isValidEmail,
+  isValidOtp,
+  normalizeEmail,
+  normalizeOtp,
+  passwordErrorCode,
+  resolveLoginNext,
+  sendCodeErrorCode,
+  verifyCodeErrorCode,
+  type AuthActionState,
+  type EmailCodeState,
+} from "@/lib/auth-login";
 
 function normalizePhone(raw: string): string {
   const trimmed = raw.trim();
@@ -403,114 +416,156 @@ async function authRedirectOrigin(): Promise<string> {
 
 function customerLoginPath(params: {
   next: string;
-  mode?: "signin" | "signup";
   error?: string;
-  notice?: string;
-  email?: string;
 }): string {
   const search = new URLSearchParams();
-  if (params.mode === "signup") search.set("mode", "signup");
   if (params.error) search.set("error", params.error);
-  if (params.notice) search.set("notice", params.notice);
-  if (params.email) search.set("email", params.email);
   search.set("next", params.next);
   return `/login?${search.toString()}`;
 }
 
-function normalizeEmail(raw: string): string {
-  return raw.trim().toLowerCase();
+async function requestIp(): Promise<string> {
+  const headerList = await headers();
+  return (
+    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headerList.get("x-real-ip") ||
+    "unknown"
+  );
 }
 
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+/** `next` from the form, or from the posting /login page's query (pre-hydration submits). */
+async function loginNextFromForm(formData: FormData): Promise<string> {
+  const headerList = await headers();
+  return resolveLoginNext(formData.get("next"), headerList.get("referer"));
 }
 
-function hasAcceptedTerms(formData: FormData): boolean {
-  return formData.get("accept_terms") === "on";
-}
-
-function authErrorKind(error: {
-  message: string;
-  code?: string | null;
-}):
-  | "email_registered"
-  | "weak_password"
-  | "invalid_credentials"
-  | "too_many_attempts"
-  | "confirm_email"
-  | "other" {
-  const code = error.code ?? "";
-  const message = error.message.toLowerCase();
-  if (
-    code === "email_exists" ||
-    code === "user_already_exists" ||
-    message.includes("already registered") ||
-    message.includes("already been registered") ||
-    message.includes("user already exists")
-  ) {
-    return "email_registered";
-  }
-  if (
-    code === "weak_password" ||
-    (message.includes("password") &&
-      (message.includes("at least") || message.includes("weak")))
-  ) {
-    return "weak_password";
-  }
-  if (code === "invalid_credentials" || message.includes("invalid login")) {
-    return "invalid_credentials";
-  }
-  if (
-    code === "over_request_rate_limit" ||
-    code === "over_email_send_rate_limit"
-  ) {
-    return "too_many_attempts";
-  }
-  if (code === "email_not_confirmed") return "confirm_email";
-  return "other";
+async function isRateLimited(key: string, limit: number): Promise<boolean> {
+  const { rateLimit } = await import("@/lib/rate-limit");
+  const result = await rateLimit({ key, limit, windowMs: 15 * 60_000 });
+  return !result.success;
 }
 
 async function limitAuthAttempt(key: string, failPath: string) {
-  const { rateLimit } = await import("@/lib/rate-limit");
-  const limited = await rateLimit({
-    key,
-    limit: 8,
-    windowMs: 15 * 60_000,
-  });
-  if (!limited.success) redirect(failPath);
+  if (await isRateLimited(key, 8)) redirect(failPath);
 }
 
-async function rejectAdminCustomerSession(userId: string, next: string) {
+/** Admins use /admin/login; drop the session and return the error code, or null for customers. */
+async function rejectAdminSession(userId: string): Promise<string | null> {
   const role = await getProfileRole(userId);
-  if (role === "admin") {
-    const supabase = await createClient();
-    await supabase.auth.signOut();
-    redirect(
-      customerLoginPath({ next, error: "admin_use_admin_login" }),
-    );
-  }
+  if (role !== "admin") return null;
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  return "admin_use_admin_login";
 }
 
-export async function signInWithEmailAction(formData: FormData) {
-  const next = safeRedirectPath(
-    String(formData.get("next") ?? "/account"),
-    "/account",
-  );
-  if (!hasAcceptedTerms(formData)) {
-    redirect(customerLoginPath({ next, error: "terms_required" }));
+/**
+ * Step 1 of passwordless sign-in: email a one-time code. One flow for new and
+ * returning customers (`shouldCreateUser`); the handle_new_user trigger creates
+ * the customer profile on first sign-in.
+ */
+export async function sendEmailCodeAction(
+  _prev: EmailCodeState,
+  formData: FormData,
+): Promise<EmailCodeState> {
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+  const fail = (error: string): EmailCodeState => ({
+    status: "error",
+    email,
+    error,
+    at: Date.now(),
+  });
+
+  if (!isSupabaseConfigured()) return fail("otp_send_failed");
+  if (!isValidEmail(email)) return fail("invalid_email");
+
+  const ip = await requestIp();
+  if (
+    (await isRateLimited(`email-otp:${email}`, 5)) ||
+    (await isRateLimited(`email-otp-ip:${ip}`, 20))
+  ) {
+    return fail("too_many_attempts");
   }
+
+  const next = await loginNextFromForm(formData);
+  const origin = await authRedirectOrigin();
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: true,
+      // Used only if the email template also carries a link: it lands on the
+      // callback and still honours `next`.
+      emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      // Applied to new accounts only (sign-in implies acceptance, see form copy).
+      data: { terms_accepted_at: new Date().toISOString() },
+    },
+  });
+
+  if (error) {
+    const kind = authErrorKind(error);
+    console.warn("[auth] email code send failed", {
+      code: error.code ?? null,
+      status: error.status ?? null,
+      kind,
+    });
+    return fail(sendCodeErrorCode(kind));
+  }
+
+  return { status: "sent", email, at: Date.now() };
+}
+
+/** Step 2 of passwordless sign-in: verify the emailed code, then go to `next`. */
+export async function verifyEmailCodeAction(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+  const token = normalizeOtp(String(formData.get("token") ?? ""));
+  const fail = (error: string): AuthActionState => ({ error, at: Date.now() });
+
+  if (!isSupabaseConfigured()) return fail("invalid_otp");
+  if (!isValidEmail(email)) return fail("invalid_email");
+  if (!isValidOtp(token)) return fail("invalid_otp");
+
+  if (await isRateLimited(`email-otp-verify:${email}`, 10)) {
+    return fail("too_many_attempts");
+  }
+
+  const next = await loginNextFromForm(formData);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token,
+    type: "email",
+  });
+
+  if (error || !data.user) {
+    return fail(error ? verifyCodeErrorCode(authErrorKind(error)) : "invalid_otp");
+  }
+
+  const adminError = await rejectAdminSession(data.user.id);
+  if (adminError) return fail(adminError);
+
+  redirect(next);
+}
+
+/** Secondary option for customers who already have a password. */
+export async function signInWithPasswordAction(
+  _prev: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
   const email = normalizeEmail(String(formData.get("email") ?? ""));
   const password = String(formData.get("password") ?? "");
+  const fail = (error: string): AuthActionState => ({ error, at: Date.now() });
 
-  if (!isSupabaseConfigured() || !isValidEmail(email) || !password) {
-    redirect(customerLoginPath({ next, error: "invalid_credentials" }));
+  if (!isSupabaseConfigured() || !password) return fail("invalid_credentials");
+  if (!isValidEmail(email)) return fail("invalid_email");
+
+  if (await isRateLimited(`email-login:${email}`, 8)) {
+    return fail("too_many_attempts");
   }
 
-  await limitAuthAttempt(
-    `email-login:${email}`,
-    customerLoginPath({ next, error: "too_many_attempts" }),
-  );
-
+  const next = await loginNextFromForm(formData);
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
@@ -518,113 +573,30 @@ export async function signInWithEmailAction(formData: FormData) {
   });
 
   if (error || !data.user) {
-    if (error && authErrorKind(error) === "confirm_email") {
-      redirect(customerLoginPath({ next, notice: "confirm_email", email }));
-    }
-    redirect(customerLoginPath({ next, error: "invalid_credentials" }));
-  }
-
-  await rejectAdminCustomerSession(data.user.id, next);
-  redirect(next);
-}
-
-export async function signUpWithEmailAction(formData: FormData) {
-  const next = safeRedirectPath(
-    String(formData.get("next") ?? "/account"),
-    "/account",
-  );
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const password = String(formData.get("password") ?? "");
-  const fullName = String(formData.get("full_name") ?? "").trim();
-
-  if (!hasAcceptedTerms(formData)) {
-    redirect(
-      customerLoginPath({ next, mode: "signup", error: "terms_required" }),
+    return fail(
+      error ? passwordErrorCode(authErrorKind(error)) : "invalid_credentials",
     );
   }
 
-  if (!isSupabaseConfigured() || !isValidEmail(email)) {
-    redirect(
-      customerLoginPath({ next, mode: "signup", error: "invalid_credentials" }),
-    );
-  }
-
-  if (password.length < 8) {
-    redirect(
-      customerLoginPath({ next, mode: "signup", error: "weak_password" }),
-    );
-  }
-
-  await limitAuthAttempt(
-    `email-signup:${email}`,
-    customerLoginPath({ next, mode: "signup", error: "too_many_attempts" }),
-  );
-
-  const origin = await authRedirectOrigin();
-  const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        full_name: fullName,
-        terms_accepted_at: new Date().toISOString(),
-      },
-      emailRedirectTo,
-    },
-  });
-
-  if (error) {
-    const kind = authErrorKind(error);
-    if (kind === "confirm_email") {
-      redirect(customerLoginPath({ next, notice: "confirm_email", email }));
-    }
-    const pageError =
-      kind === "email_registered" || kind === "weak_password"
-        ? kind
-        : kind === "too_many_attempts"
-          ? "too_many_attempts"
-          : "invalid_credentials";
-    redirect(customerLoginPath({ next, mode: "signup", error: pageError }));
-  }
-
-  if (
-    data.user &&
-    Array.isArray(data.user.identities) &&
-    data.user.identities.length === 0
-  ) {
-    redirect(
-      customerLoginPath({ next, mode: "signup", error: "email_registered" }),
-    );
-  }
-
-  if (!data.session) {
-    redirect(customerLoginPath({ next, notice: "confirm_email", email }));
-  }
-
-  if (data.user) {
-    await rejectAdminCustomerSession(data.user.id, next);
-  }
+  const adminError = await rejectAdminSession(data.user.id);
+  if (adminError) return fail(adminError);
 
   redirect(next);
 }
 
+/**
+ * No-JS / fallback Google sign-in. The login form normally starts OAuth in the
+ * browser (no server round trip) and only calls this if that fails.
+ */
 export async function signInWithGoogleAction(formData: FormData) {
-  const next = safeRedirectPath(
-    String(formData.get("next") ?? "/account"),
-    "/account",
-  );
+  const next = await loginNextFromForm(formData);
 
   if (!isSupabaseConfigured()) {
-    redirect(customerLoginPath({ next, error: "invalid_credentials" }));
+    redirect(customerLoginPath({ next, error: "google_failed" }));
   }
 
-  const headerList = await headers();
-  const ip =
-    headerList.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   await limitAuthAttempt(
-    `google-login:${ip}`,
+    `google-login:${await requestIp()}`,
     customerLoginPath({ next, error: "too_many_attempts" }),
   );
 

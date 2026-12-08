@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       razorpayOrderId: body.razorpay_order_id,
       razorpayPaymentId: body.razorpay_payment_id,
       meta: await readMetaBrowserContext(),
+      source: "verify_payment",
     });
 
     return NextResponse.json({

@@ -20,8 +20,8 @@ import {
 } from "@/components/admin/ui";
 import { AdminFormSubmitButton } from "@/components/admin/AdminIconButton";
 import { AdminStatusSelect } from "@/components/admin/AdminStatusSelect";
+import { orderStatusOptions } from "@/lib/admin/order-rules";
 import {
-  ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
@@ -177,7 +177,9 @@ export function CustomerDetailPanel({
                           fields={{ orderId: order.dbId }}
                           value={order.status}
                           kind="order"
-                          options={ORDER_STATUSES.map((s) => ({
+                          // Cancelled is final (stock returned, payment refunded).
+                          disabled={order.status === "cancelled"}
+                          options={orderStatusOptions(order.status).map((s) => ({
                             value: s,
                             label: ORDER_STATUS_LABELS[s],
                           }))}

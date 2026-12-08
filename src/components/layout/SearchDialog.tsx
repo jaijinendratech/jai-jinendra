@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { Search, X } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { BrandSpinner } from "@/components/shared/BrandSpinner";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatINR } from "@/lib/format";
+import { trackMeta } from "@/lib/meta/pixel";
 import type { SearchProductHit } from "@/lib/catalog/cached";
 
 let searchIndex: Promise<SearchProductHit[]> | null = null;
@@ -92,6 +93,16 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
   }, [catalog, debouncedQuery]);
 
   const deferred = useDeferredValue(filtered);
+
+  // One Search event per settled query (3+ chars). Browser Pixel only, so
+  // typing never costs a server function call.
+  const lastTracked = useRef("");
+  useEffect(() => {
+    const q = filtered.q;
+    if (q.length < 3 || q === lastTracked.current) return;
+    lastTracked.current = q;
+    trackMeta("Search", { search_string: q }, { mirror: false });
+  }, [filtered.q]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;

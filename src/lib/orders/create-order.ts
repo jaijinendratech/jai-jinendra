@@ -15,7 +15,12 @@ import {
   sendNewOrderAlertEmail,
   sendOrderConfirmationEmail,
 } from "@/lib/email/resend";
-import { ensureShiprocketShipment } from "@/lib/orders/shipping";
+import {
+  createShipmentAndRecord,
+  logShipmentEvent,
+  needsAutoShipment,
+  type ShipmentTrigger,
+} from "@/lib/orders/shipment-queue";
 import { queueMetaPurchase, type MetaBrowserContext } from "@/lib/meta/capi";
 import { after } from "next/server";
 import { revalidateTag } from "next/cache";
@@ -38,11 +43,27 @@ export type AddressInput = {
 
 /**
  * Create the Shiprocket shipment after the response is sent. Never blocks or
- * fails the order: errors are stored on the order for the admin to retry.
+ * fails the order: every outcome is logged and failures are stored on the
+ * order (`shipping_error`) for the admin to retry from the order page.
  */
-function queueShipment(orderId: string) {
+function queueShipment(orderId: string, trigger: ShipmentTrigger) {
+  logShipmentEvent("info", {
+    order_id: orderId,
+    trigger,
+    outcome: "queued",
+  });
   after(async () => {
-    await ensureShiprocketShipment(orderId);
+    try {
+      await createShipmentAndRecord(orderId, trigger);
+    } catch (err) {
+      // createShipmentAndRecord does not throw; this only guards the callback.
+      logShipmentEvent("error", {
+        order_id: orderId,
+        trigger,
+        outcome: "failed",
+        reason: err instanceof Error ? err.message : "after() callback failed",
+      });
+    }
   });
 }
 
@@ -302,8 +323,11 @@ export async function handleRazorpayPaymentSuccess(params: {
   razorpayPaymentId: string;
   /** Only from the shopper's own request (verify-payment), never the webhook. */
   meta?: MetaBrowserContext;
+  /** Which path confirmed the payment; used in shipment logs. */
+  source?: "verify_payment" | "webhook";
 }) {
   const admin = createAdminClient();
+  const trigger: ShipmentTrigger = params.source ?? "payment";
 
   const { data: order } = await admin
     .from("orders")
@@ -313,6 +337,10 @@ export async function handleRazorpayPaymentSuccess(params: {
 
   if (!order) return null;
   if (order.payment_status === "paid" || order.status === "confirmed") {
+    // Already confirmed by the other path (verify-payment vs webhook, or a
+    // webhook replay). If that confirmation never produced a shipment and no
+    // failure was recorded, try again: shipment creation is idempotent.
+    if (needsAutoShipment(order)) queueShipment(order.id, trigger);
     return order;
   }
 
@@ -321,7 +349,19 @@ export async function handleRazorpayPaymentSuccess(params: {
     params.razorpayPaymentId,
   );
 
-  queueShipment(order.id);
+  // The RPC only flips orders whose payment is still pending; anything else
+  // (e.g. marked failed by an admin meanwhile) comes back unchanged and must
+  // not be shipped automatically.
+  if ((confirmed?.payment_status ?? "paid") === "paid") {
+    queueShipment(order.id, trigger);
+  } else {
+    logShipmentEvent("warn", {
+      order_id: order.id,
+      trigger,
+      outcome: "skipped",
+      reason: `payment_status_${confirmed?.payment_status}`,
+    });
+  }
   queueMetaPurchase(order.id, params.meta);
 
   if (order.user_id) {
@@ -343,6 +383,8 @@ export async function handleRazorpayPaymentSuccess(params: {
       orderNumber: order.order_number,
       totalPaise: order.total_paise,
       discountPaise: order.discount_paise,
+      // Orders placed before the ₹20 prepaid discount was removed still carry it.
+      prepaidDiscountPaise: order.prepaid_discount_paise,
       paymentMethod: "razorpay",
     }).catch(() => undefined);
   }

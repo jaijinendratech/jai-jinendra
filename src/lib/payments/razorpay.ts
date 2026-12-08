@@ -156,16 +156,47 @@ export function verifyRazorpayPaymentSignature(params: {
   return timingSafeEqualHex(expected, params.signature);
 }
 
-export function verifyRazorpayWebhookSignature(
+export type RazorpayWebhookSignatureCheck =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "secret_not_configured" | "missing_signature" | "signature_mismatch";
+    };
+
+/**
+ * Checks the X-Razorpay-Signature header (HMAC-SHA256 of the raw body with the
+ * webhook secret set in Razorpay Dashboard -> Webhooks). Never throws, and
+ * reports why it failed so the route can log a reason (never the secret).
+ * The secret is cleaned like the other Razorpay env values: Vercel pastes
+ * often carry stray whitespace, newlines or wrapping quotes.
+ */
+export function checkRazorpayWebhookSignature(
   body: string,
-  signature: string,
-): boolean {
-  const secret = cleanEnv("RAZORPAY_WEBHOOK_SECRET");
+  signature: string | null | undefined,
+): RazorpayWebhookSignatureCheck {
+  const secret = (getEnv("RAZORPAY_WEBHOOK_SECRET") ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .trim();
+  if (!secret) return { ok: false, reason: "secret_not_configured" };
+
+  const received = (signature ?? "").trim().toLowerCase();
+  if (!received) return { ok: false, reason: "missing_signature" };
+
   const expected = crypto
     .createHmac("sha256", secret)
     .update(body)
     .digest("hex");
-  return timingSafeEqualHex(expected, signature);
+  return timingSafeEqualHex(expected, received)
+    ? { ok: true }
+    : { ok: false, reason: "signature_mismatch" };
+}
+
+export function verifyRazorpayWebhookSignature(
+  body: string,
+  signature: string,
+): boolean {
+  return checkRazorpayWebhookSignature(body, signature).ok;
 }
 
 export function getRazorpayKeyId(): string {

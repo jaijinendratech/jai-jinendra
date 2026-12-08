@@ -12,8 +12,8 @@ import { AdminTableShell, StatusBadge } from "@/components/admin/ui";
 import { OrderRowActions } from "@/components/admin/OrderRowActions";
 import { AdminStatusSelect } from "@/components/admin/AdminStatusSelect";
 import { AdminTablePagination } from "@/components/admin/AdminTablePagination";
+import { orderStatusOptions } from "@/lib/admin/order-rules";
 import {
-  ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   PAYMENT_STATUSES,
   PAYMENT_STATUS_LABELS,
@@ -115,7 +115,9 @@ export function OrdersTable({
                       fields={{ orderId: order.dbId }}
                       value={order.status}
                       kind="order"
-                      options={ORDER_STATUSES.map((s) => ({
+                      // Cancelled is final (stock returned, payment refunded).
+                      disabled={order.status === "cancelled"}
+                      options={orderStatusOptions(order.status).map((s) => ({
                         value: s,
                         label: ORDER_STATUS_LABELS[s],
                       }))}

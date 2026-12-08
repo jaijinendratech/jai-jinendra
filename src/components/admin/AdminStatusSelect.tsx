@@ -5,6 +5,10 @@ import { toast } from "@heroui/react";
 import { cn } from "@/lib/cn";
 import { statusBadgeClass, type StatusBadgeKind } from "@/lib/admin/status";
 import { isNextRedirectError } from "@/lib/admin/is-redirect-error";
+import {
+  friendlyActionError,
+  isAdminActionResult,
+} from "@/lib/admin/action-result";
 
 export type AdminStatusOption = { value: string; label: string };
 
@@ -38,7 +42,8 @@ export function AdminStatusSelect({
   kind,
   disabled,
 }: {
-  action: (formData: FormData) => void | Promise<void>;
+  /** May return an AdminActionResult; `{ ok: false }` is shown and reverted. */
+  action: (formData: FormData) => void | Promise<unknown>;
   fields: Record<string, string>;
   name?: string;
   value: string;
@@ -48,6 +53,15 @@ export function AdminStatusSelect({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [current, setCurrent] = useState(value);
+  // Last value known to be saved, so a failed change can be reverted.
+  const [saved, setSaved] = useState(value);
+  // Follow the prop when the server sends a new value (refresh, revalidation).
+  const [prevProp, setPrevProp] = useState(value);
+  if (prevProp !== value) {
+    setPrevProp(value);
+    setSaved(value);
+    setCurrent(value);
+  }
   const [pending, startTransition] = useTransition();
 
   return (
@@ -59,15 +73,26 @@ export function AdminStatusSelect({
       onSubmit={(e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        const previous = saved;
         startTransition(async () => {
           try {
-            await action(fd);
-            toast.success("Status updated");
+            const result = await action(fd);
+            if (isAdminActionResult(result) && !result.ok) {
+              // Nothing changed on the server: show what is really saved.
+              setCurrent(previous);
+              toast.danger(result.error);
+              return;
+            }
+            setSaved(String(fd.get(name) ?? previous));
+            toast.success(
+              isAdminActionResult(result) && result.ok && result.notice
+                ? result.notice
+                : "Status updated",
+            );
           } catch (err) {
             if (isNextRedirectError(err)) throw err;
-            toast.danger(
-              err instanceof Error ? err.message : "Could not update status",
-            );
+            setCurrent(previous);
+            toast.danger(friendlyActionError(err, "Could not update status"));
           }
         });
       }}

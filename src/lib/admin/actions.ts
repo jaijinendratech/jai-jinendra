@@ -35,6 +35,18 @@ import {
   zodErrorMessage,
 } from "@/lib/validation/schemas";
 import { isNextRedirectError } from "@/lib/admin/is-redirect-error";
+import {
+  actionFail,
+  actionOk,
+  friendlyDbError,
+  type AdminActionResult,
+} from "@/lib/admin/action-result";
+import {
+  cancelRefundPlan,
+  orderStatusChangeError,
+  paymentStatusChangeError,
+  type AdminOrderSnapshot,
+} from "@/lib/admin/order-rules";
 import { sanitizeAdminHtml } from "@/lib/sanitize-html";
 import { isSyntheticPhoneEmail } from "@/lib/customers";
 import { normalizeCouponCode } from "@/lib/coupons";
@@ -368,79 +380,160 @@ async function uniqueComboSku(
   }
 }
 
-export async function updateOrderStatusAction(formData: FormData) {
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+const ADMIN_ORDER_SNAPSHOT_COLUMNS =
+  "order_number, status, payment_method, payment_status, razorpay_payment_id";
+
+async function loadAdminOrderSnapshot(admin: AdminClient, orderId: string) {
+  const { data, error } = await admin
+    .from("orders")
+    .select(ADMIN_ORDER_SNAPSHOT_COLUMNS)
+    .eq("id", orderId)
+    .maybeSingle();
+  if (error) return { order: null, error: friendlyDbError(error.message) };
+  if (!data) {
+    return {
+      order: null,
+      error: "This order no longer exists. Refresh the page.",
+    };
+  }
+  return { order: data, error: null };
+}
+
+/** Last-resort message for unexpected throws; redirects must still propagate. */
+function unexpectedActionError(err: unknown, what: string): AdminActionResult {
+  if (isNextRedirectError(err)) throw err;
+  console.error(`[admin] ${what} failed`, err);
+  const detail = err instanceof Error && err.message ? `: ${err.message}` : "";
+  return actionFail(`Could not ${what}${detail}`);
+}
+
+/**
+ * Returns `{ ok, error }` instead of throwing: production hides thrown
+ * messages, and the status dropdown shows `error` to the admin as written.
+ */
+export async function updateOrderStatusAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
   if (!isSupabaseConfigured()) {
-    throw new Error("Supabase is required to update order status.");
+    return actionFail("Supabase is required to update order status.");
   }
 
   const orderId = String(formData.get("orderId") ?? "");
-  if (!orderId) throw new Error("Missing order id.");
+  if (!orderId) return actionFail("Missing order id. Refresh the page.");
   const statusParsed = adminOrderStatusSchema.safeParse(
     String(formData.get("status") ?? ""),
   );
   if (!statusParsed.success) {
-    throw new Error(zodErrorMessage(statusParsed.error) || "Invalid order status.");
+    return actionFail(
+      zodErrorMessage(statusParsed.error) || "Invalid order status.",
+    );
   }
+  const next = statusParsed.data;
 
-  const admin = createAdminClient();
-  if (statusParsed.data === "cancelled") {
-    // Cancelling refunds prepaid orders and returns reserved stock.
-    await refundPrepaidOrder(admin, orderId);
-    const { error } = await admin.rpc("admin_cancel_order", {
-      p_order_id: orderId,
-    });
-    if (error) throw new Error(error.message);
-  } else {
-    await admin
+  try {
+    const admin = createAdminClient();
+    const { order, error: loadError } = await loadAdminOrderSnapshot(
+      admin,
+      orderId,
+    );
+    if (!order) return actionFail(loadError);
+
+    const ruleError = orderStatusChangeError(order, next);
+    if (ruleError) return actionFail(ruleError);
+    if (order.status === next) return actionOk();
+
+    if (next === "cancelled") {
+      const cancelled = await cancelOrderWithRefund(admin, orderId, order);
+      // A refund may have been recorded even when the cancel itself failed.
+      revalidateOrderViews(orderId, cancelled.ok);
+      return cancelled;
+    }
+
+    const { data, error } = await admin
       .from("orders")
-      .update({ status: statusParsed.data })
-      .eq("id", orderId);
+      .update({ status: next, updated_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .select("id");
+    if (error) {
+      return actionFail(
+        `Could not update the status. ${friendlyDbError(error.message)}`,
+      );
+    }
+    if (!data?.length) {
+      return actionFail("This order no longer exists. Refresh the page.");
+    }
+    revalidateOrderViews(orderId, false);
+    return actionOk();
+  } catch (err) {
+    return unexpectedActionError(err, "update the order status");
   }
-  // Cancelling returns reserved stock, which storefront pages display.
-  revalidateOrderViews(orderId, statusParsed.data === "cancelled");
 }
 
 /**
- * Refunds a paid Razorpay order through Razorpay before it is cancelled or
- * deleted. Throws on failure so the caller leaves the order untouched.
- * COD and unpaid orders have nothing to refund.
+ * Cancels an order: refunds a paid Razorpay payment first, then cancels and
+ * returns reserved stock (admin_cancel_order). The refund is recorded before
+ * the cancel, and refundRazorpayPayment is a no-op for an already refunded
+ * payment, so retrying after any failure never refunds twice. An order whose
+ * payment is already refunded is simply cancelled.
  */
-async function refundPrepaidOrder(
-  admin: ReturnType<typeof createAdminClient>,
+async function cancelOrderWithRefund(
+  admin: AdminClient,
   orderId: string,
-) {
-  const { data: order, error } = await admin
-    .from("orders")
-    .select("order_number, payment_method, payment_status, razorpay_payment_id")
-    .eq("id", orderId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!order) throw new Error("Order not found.");
-  if (order.payment_method !== "razorpay" || order.payment_status !== "paid") {
-    return;
-  }
-  if (!order.razorpay_payment_id) {
-    throw new Error(
-      "This order is marked paid but has no Razorpay payment id, so it cannot be refunded automatically.",
-    );
+  order: AdminOrderSnapshot & { order_number: string },
+): Promise<AdminActionResult> {
+  const plan = cancelRefundPlan(order);
+  if (plan.kind === "blocked") return actionFail(plan.error);
+
+  if (plan.kind === "refund") {
+    try {
+      await refundRazorpayPayment({
+        paymentId: plan.paymentId,
+        orderNumber: order.order_number,
+      });
+    } catch (err) {
+      const reason =
+        err instanceof Error && err.message
+          ? err.message
+          : "Razorpay refund failed.";
+      return actionFail(`${reason} The order was not cancelled.`);
+    }
+    const { error } = await admin
+      .from("orders")
+      .update({ payment_status: "refunded" })
+      .eq("id", orderId);
+    if (error) {
+      return actionFail(
+        `The Razorpay refund was issued, but the order could not be updated (${friendlyDbError(error.message)}). Set the status to Cancelled again; it will not refund twice.`,
+      );
+    }
   }
 
-  await refundRazorpayPayment({
-    paymentId: order.razorpay_payment_id,
-    orderNumber: order.order_number,
+  const { error } = await admin.rpc("admin_cancel_order", {
+    p_order_id: orderId,
   });
-  // Record the refund before the cancel/delete so a retry never refunds twice.
-  await admin
-    .from("orders")
-    .update({ payment_status: "refunded" })
-    .eq("id", orderId);
+  if (error) {
+    return actionFail(
+      plan.kind === "refund"
+        ? `The payment was refunded, but the order could not be cancelled (${friendlyDbError(error.message)}). Set the status to Cancelled again; it will not refund twice.`
+        : `Could not cancel the order. ${friendlyDbError(error.message)}`,
+    );
+  }
+  return actionOk(
+    plan.kind === "refund"
+      ? "Order cancelled and payment refunded through Razorpay"
+      : undefined,
+  );
 }
 
 /**
  * Order changes never touch catalog/content data, except returning stock on
  * cancel/delete. Status, payment and shipping edits must not wipe the
- * storefront cache.
+ * storefront cache. Detail pages are addressed by order number, so the whole
+ * detail route is refreshed rather than a uuid path that never matches. A route
+ * pattern must include its route group, per the revalidatePath docs.
  */
 function revalidateOrderViews(orderId: string, stockChanged: boolean) {
   revalidateAdmin(
@@ -450,56 +543,93 @@ function revalidateOrderViews(orderId: string, stockChanged: boolean) {
     "/admin/customers",
     "/admin/products",
   );
+  revalidatePath("/admin/(dashboard)/orders/[id]", "page");
   if (stockChanged) revalidateStorefront("products");
 }
 
-/** Deleting never refunds; cancel the order first (status) if it needs a refund. */
-export async function deleteOrderAction(formData: FormData) {
+/**
+ * Deletes an order in any state (items cascade, reserved stock is returned).
+ * Deleting never refunds; cancel the order first (status) if it needs a refund.
+ */
+export async function deleteOrderAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
   if (!isSupabaseConfigured()) {
-    throw new Error("Supabase is required to delete orders.");
+    return actionFail("Supabase is required to delete orders.");
   }
 
   const orderId = String(formData.get("orderId") ?? "");
-  if (!orderId) throw new Error("Missing order id.");
+  if (!orderId) return actionFail("Missing order id. Refresh the page.");
 
-  const admin = createAdminClient();
-  const { error } = await admin.rpc("admin_delete_order", {
-    p_order_id: orderId,
-  });
-  if (error) throw new Error(error.message);
-  // Deleting returns reserved stock.
-  revalidateOrderViews(orderId, true);
+  try {
+    const admin = createAdminClient();
+    const { error } = await admin.rpc("admin_delete_order", {
+      p_order_id: orderId,
+    });
+    if (error) {
+      return actionFail(
+        `Could not delete the order. ${friendlyDbError(error.message)}`,
+      );
+    }
+    // Deleting returns reserved stock.
+    revalidateOrderViews(orderId, true);
+    return actionOk("Order deleted");
+  } catch (err) {
+    return unexpectedActionError(err, "delete the order");
+  }
 }
 
-export async function updateOrderPaymentStatusAction(formData: FormData) {
+export async function updateOrderPaymentStatusAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
   if (!isSupabaseConfigured()) {
-    throw new Error("Supabase is required to update payment status.");
+    return actionFail("Supabase is required to update payment status.");
   }
 
   const orderId = String(formData.get("orderId") ?? "");
-  if (!orderId) throw new Error("Missing order id.");
+  if (!orderId) return actionFail("Missing order id. Refresh the page.");
   const statusParsed = adminPaymentStatusSchema.safeParse(
     String(formData.get("status") ?? ""),
   );
   if (!statusParsed.success) {
-    throw new Error(
+    return actionFail(
       zodErrorMessage(statusParsed.error) || "Invalid payment status.",
     );
   }
+  const next = statusParsed.data;
 
-  const admin = createAdminClient();
-  await admin
-    .from("orders")
-    .update({ payment_status: statusParsed.data })
-    .eq("id", orderId);
-  revalidateAdmin(
-    "/admin/orders",
-    `/admin/orders/${orderId}`,
-    "/admin",
-    "/admin/customers",
-  );
+  try {
+    const admin = createAdminClient();
+    const { order, error: loadError } = await loadAdminOrderSnapshot(
+      admin,
+      orderId,
+    );
+    if (!order) return actionFail(loadError);
+
+    const ruleError = paymentStatusChangeError(order, next);
+    if (ruleError) return actionFail(ruleError);
+    if (order.payment_status === next) return actionOk();
+
+    const { data, error } = await admin
+      .from("orders")
+      .update({ payment_status: next, updated_at: new Date().toISOString() })
+      .eq("id", orderId)
+      .select("id");
+    if (error) {
+      return actionFail(
+        `Could not update the payment status. ${friendlyDbError(error.message)}`,
+      );
+    }
+    if (!data?.length) {
+      return actionFail("This order no longer exists. Refresh the page.");
+    }
+    revalidateOrderViews(orderId, false);
+    return actionOk();
+  } catch (err) {
+    return unexpectedActionError(err, "update the payment status");
+  }
 }
 
 export async function updateOrderShippingAction(formData: FormData) {
@@ -521,7 +651,7 @@ export async function updateOrderShippingAction(formData: FormData) {
   }
 
   const admin = createAdminClient();
-  await admin
+  const { error } = await admin
     .from("orders")
     .update({
       courier_name: parsed.data.courierName || null,
@@ -531,8 +661,10 @@ export async function updateOrderShippingAction(formData: FormData) {
       shipping_status: parsed.data.shippingStatus || null,
     })
     .eq("id", parsed.data.orderId);
+  if (error) throw new Error(friendlyDbError(error.message));
 
   revalidateAdmin("/admin/orders", `/admin/orders/${parsed.data.orderId}`);
+  revalidatePath("/admin/(dashboard)/orders/[id]", "page");
 }
 
 /** Create (or retry) the Shiprocket shipment for an order. Returns the error instead of throwing. */
@@ -910,15 +1042,26 @@ export async function loadAdminCustomerAction(id: string) {
   return { customer, orders };
 }
 
-export async function deleteProductAction(formData: FormData) {
+export async function deleteProductAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete products.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing product id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("products").delete().eq("id", id);
+  // Past orders keep their line items (variant link set to null, name/price
+  // snapshots kept), so a product with orders can still be deleted.
+  const { error } = await admin.from("products").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the product. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/products", "/admin");
   revalidateStorefront("products");
+  return actionOk("Product deleted");
 }
 
 export async function setProductPublishedAction(formData: FormData) {
@@ -1184,25 +1327,39 @@ export async function saveVariantAction(formData: FormData) {
   revalidateStorefront("products");
 }
 
-export async function deleteVariantAction(formData: FormData) {
+export async function deleteVariantAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete variants.");
+  }
 
   const id = String(formData.get("id") ?? "");
   const productId = String(formData.get("productId") ?? "");
+  if (!id) return actionFail("Missing variant id. Refresh the page.");
   const admin = createAdminClient();
 
-  if (await variantHasOrderReferences(id)) {
-    await admin
-      .from("product_variants")
-      .update({ available: false })
-      .eq("id", id);
-  } else {
-    await admin.from("product_variants").delete().eq("id", id);
+  // Sizes on past orders are hidden instead of deleted, so order history
+  // keeps its variant link.
+  const hidden = await variantHasOrderReferences(id);
+  const { error } = hidden
+    ? await admin
+        .from("product_variants")
+        .update({ available: false })
+        .eq("id", id)
+    : await admin.from("product_variants").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the variant. ${friendlyDbError(error.message)}`);
   }
 
   revalidateAdmin(`/admin/products/${productId}`, "/admin/inventory");
   revalidateStorefront("products");
+  return actionOk(
+    hidden
+      ? "This size is on past orders, so it was hidden from the store instead of deleted."
+      : "Variant deleted",
+  );
 }
 
 export async function updateVariantStockAction(formData: FormData) {
@@ -1372,16 +1529,25 @@ export async function saveProductImagesAction(formData: FormData) {
   revalidateStorefront("products");
 }
 
-export async function deleteProductImageAction(formData: FormData) {
+export async function deleteProductImageAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete images.");
+  }
 
   const id = String(formData.get("id") ?? "");
   const productId = String(formData.get("productId") ?? "");
+  if (!id) return actionFail("Missing image id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("product_images").delete().eq("id", id);
+  const { error } = await admin.from("product_images").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the image. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin(`/admin/products/${productId}`);
   revalidateStorefront("products");
+  return actionOk("Image removed");
 }
 
 export async function reorderProductImagesAction(formData: FormData) {
@@ -1449,11 +1615,16 @@ export async function saveCategoryAction(formData: FormData) {
   revalidateStorefront("categories", "products");
 }
 
-export async function deleteCategoryAction(formData: FormData) {
+export async function deleteCategoryAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete categories.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing category id. Refresh the page.");
   const admin = createAdminClient();
   const { count } = await admin
     .from("products")
@@ -1464,9 +1635,13 @@ export async function deleteCategoryAction(formData: FormData) {
     redirect("/admin/categories?error=has-products");
   }
 
-  await admin.from("categories").delete().eq("id", id);
+  const { error } = await admin.from("categories").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the category. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/categories");
   revalidateStorefront("categories", "products");
+  return actionOk("Category deleted");
 }
 
 export async function setCategoryPublishedAction(formData: FormData) {
@@ -1553,11 +1728,16 @@ export async function saveSubcategoryAction(formData: FormData) {
   revalidateStorefront("categories", "products");
 }
 
-export async function deleteSubcategoryAction(formData: FormData) {
+export async function deleteSubcategoryAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete subcategories.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing subcategory id. Refresh the page.");
   const admin = createAdminClient();
   const { count } = await admin
     .from("products")
@@ -1568,9 +1748,13 @@ export async function deleteSubcategoryAction(formData: FormData) {
     redirect("/admin/categories?error=has-subcategory-products");
   }
 
-  await admin.from("subcategories").delete().eq("id", id);
+  const { error } = await admin.from("subcategories").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the subcategory. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/categories");
   revalidateStorefront("categories", "products");
+  return actionOk("Subcategory deleted");
 }
 
 export async function setSubcategoryPublishedAction(formData: FormData) {
@@ -1664,14 +1848,23 @@ export async function saveComboAction(formData: FormData) {
   revalidateAdmin("/admin/combos");
 }
 
-export async function deleteComboAction(formData: FormData) {
+export async function deleteComboAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete combos.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing combo id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("combos").delete().eq("id", id);
+  const { error } = await admin.from("combos").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the combo. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/combos");
+  return actionOk("Combo deleted");
 }
 
 export async function setComboPublishedAction(formData: FormData) {
@@ -2122,14 +2315,23 @@ export async function saveOutletAction(formData: FormData) {
   revalidateAdmin("/admin/outlets", "/admin");
 }
 
-export async function deleteOutletAction(formData: FormData) {
+export async function deleteOutletAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete outlets.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing outlet id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("outlets").delete().eq("id", id);
+  const { error } = await admin.from("outlets").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the outlet. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/outlets");
+  return actionOk("Outlet deleted");
 }
 
 export async function setOutletPublishedAction(formData: FormData) {
@@ -2216,14 +2418,24 @@ export async function saveCouponAction(formData: FormData) {
   revalidateAdmin("/admin/coupons");
 }
 
-export async function deleteCouponAction(formData: FormData) {
+export async function deleteCouponAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete coupons.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing coupon id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("coupons").delete().eq("id", id);
+  // Orders that used the coupon keep their coupon_code snapshot (coupon_id is set to null).
+  const { error } = await admin.from("coupons").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the coupon. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/coupons");
+  return actionOk("Coupon deleted");
 }
 
 export async function setCouponActiveAction(formData: FormData) {
@@ -2260,14 +2472,23 @@ export async function saveMediaAssetAction(formData: FormData) {
   revalidateAdmin("/admin/media");
 }
 
-export async function deleteMediaAssetAction(formData: FormData) {
+export async function deleteMediaAssetAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
   await requireAdmin();
-  if (!isSupabaseConfigured()) return;
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to delete media.");
+  }
 
   const id = String(formData.get("id") ?? "");
+  if (!id) return actionFail("Missing media id. Refresh the page.");
   const admin = createAdminClient();
-  await admin.from("media_assets").delete().eq("id", id);
+  const { error } = await admin.from("media_assets").delete().eq("id", id);
+  if (error) {
+    return actionFail(`Could not delete the file. ${friendlyDbError(error.message)}`);
+  }
   revalidateAdmin("/admin/media");
+  return actionOk("Deleted from the media library");
 }
 
 /** Customer-facing shipping charge: flat fee below a free-shipping threshold (rupees in, paise stored). */

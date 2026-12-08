@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/LoginForm";
-import { safeRedirectPath } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -8,30 +7,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    next?: string;
-    error?: string;
-    mode?: string;
-    notice?: string;
-    email?: string;
-  }>;
-}) {
-  const params = await searchParams;
-  const next = safeRedirectPath(params.next, "/account");
-  const mode = params.mode === "signup" ? "signup" : "signin";
-
+/**
+ * Static on purpose: no searchParams/cookies here, so the page is prerendered,
+ * prefetched by <Link>, and opens instantly instead of waiting on a server
+ * render behind the full-screen route loader. LoginForm reads `?next=` and
+ * `?error=` in the browser; the server actions re-validate `next`.
+ */
+export default function LoginPage() {
   return (
-    <main className="container-jj flex min-h-[70vh] items-center justify-center py-12">
-      <LoginForm
-        mode={mode}
-        next={next}
-        error={params.error}
-        notice={params.notice}
-        email={params.email}
-      />
+    <main className="container-jj flex min-h-[70vh] items-start justify-center py-8 sm:items-center sm:py-12">
+      <LoginForm />
     </main>
   );
 }

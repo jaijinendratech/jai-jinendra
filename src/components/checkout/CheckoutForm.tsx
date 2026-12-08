@@ -249,6 +249,12 @@ export function CheckoutForm({
         throw new Error(data.error ?? "Validation failed");
       }
 
+      trackMeta("AddPaymentInfo", {
+        ...metaCartContents(cart.items),
+        currency: "INR",
+        value: paiseToRupees(cart.subtotalPaise),
+      });
+
       if (addressChoice === "new" && saveAddress) {
         // Best effort: a failed save must never block the order.
         void saveCheckoutAddressAction({

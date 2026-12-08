@@ -2,9 +2,14 @@
 
 import { useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Button, Dropdown, Label } from "@heroui/react";
+import { Button, Dropdown, Label, toast } from "@heroui/react";
 import { EllipsisVertical } from "lucide-react";
 import { cn } from "@/lib/cn";
+import {
+  friendlyActionError,
+  isAdminActionResult,
+} from "@/lib/admin/action-result";
+import { isNextRedirectError } from "@/lib/admin/is-redirect-error";
 import { AdminConfirmDialog } from "@/components/admin/AdminConfirmDialog";
 import type { AdminIconName } from "@/components/admin/admin-icons";
 import { AdminIcon } from "@/components/admin/admin-icons";
@@ -98,19 +103,33 @@ export function AdminActionsMenu({
   );
 
   function runAction(item: AdminMenuFormItem) {
-    const action = adminFormActions[item.actionKey];
+    const action: (formData: FormData) => Promise<unknown> =
+      adminFormActions[item.actionKey];
     const formData = new FormData();
     for (const [name, value] of Object.entries(item.fields)) {
       formData.set(name, value);
     }
-    startTransition(() => {
-      void action(formData);
+    startTransition(async () => {
+      // Failures used to be dropped (`void action()`), so a delete that failed
+      // just left the row in place with no message.
+      try {
+        const result = await action(formData);
+        if (isAdminActionResult(result)) {
+          if (!result.ok) toast.danger(result.error);
+          else if (result.notice) toast.success(result.notice);
+        }
+      } catch (err) {
+        if (isNextRedirectError(err)) throw err;
+        toast.danger(
+          friendlyActionError(err, `Could not ${item.label.toLowerCase()}.`),
+        );
+      }
     });
   }
 
   return (
     <div className="inline-flex">
-      {/* Keep hidden forms for progressive enhancement / accessibility; actions resolve from registry */}
+      {/* Hidden forms for accessibility; submits go through runAction so results and errors are shown. */}
       {formItems.map((item) => (
         <form
           key={item.id}
@@ -118,7 +137,6 @@ export function AdminActionsMenu({
           ref={(node) => {
             formRefs.current[item.id] = node;
           }}
-          action={adminFormActions[item.actionKey]}
           className="hidden"
           onSubmit={(e) => {
             e.preventDefault();
