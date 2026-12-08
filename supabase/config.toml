@@ -230,7 +230,8 @@ max_frequency = "1s"
 # Number of characters used in the email OTP.
 otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
-otp_expiry = 3600
+# 15 minutes: matches the copy in supabase/templates/*.html.
+otp_expiry = 900
 
 # Use a production-ready SMTP server
 # [auth.email.smtp]
@@ -245,8 +246,12 @@ otp_expiry = 3600
 # Branded auth emails (local dev). Hosted projects: paste the same HTML into
 # Dashboard -> Authentication -> Emails (see supabase/templates/README.md).
 [auth.email.template.confirmation]
-subject = "Confirm your email | Jai Jinendra Namkeens"
+subject = "{{ .Token }} is your Jai Jinendra code"
 content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.magic_link]
+subject = "{{ .Token }} is your Jai Jinendra sign-in code"
+content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.recovery]
 subject = "Reset your password | Jai Jinendra Namkeens"
