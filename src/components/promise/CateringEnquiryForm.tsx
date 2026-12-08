@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "@heroui/react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import { siteConfig } from "@/data/home";
+import { trackMeta } from "@/lib/meta/pixel";
 
 const fieldClassName =
   "mt-1.5 w-full rounded-lg border border-outline-variant/50 px-3 py-2 text-sm focus:border-primary focus:outline-none";
@@ -39,6 +40,7 @@ export function CateringEnquiryForm() {
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error ?? "Could not send enquiry");
+      trackMeta("Lead", { content_name: "catering_enquiry" });
       setSubmitted(true);
       toast.success("Enquiry sent", {
         description: "We'll get back within one business day.",

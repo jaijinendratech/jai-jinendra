@@ -7,6 +7,7 @@ import {
 } from "@/lib/validation/schemas";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { logPaymentEvent } from "@/lib/observability/log";
+import { readMetaBrowserContext } from "@/lib/meta/capi";
 
 export async function POST(request: Request) {
   try {
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     const order = await handleRazorpayPaymentSuccess({
       razorpayOrderId: body.razorpay_order_id,
       razorpayPaymentId: body.razorpay_payment_id,
+      meta: await readMetaBrowserContext(),
     });
 
     return NextResponse.json({

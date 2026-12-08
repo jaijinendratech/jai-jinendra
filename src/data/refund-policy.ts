@@ -52,9 +52,8 @@ export const refundReturnPolicyContent = {
       title: "Refund method & timing",
       paragraphs: [
         "Approved refunds are returned to the original payment method (UPI, card, net banking) via our payment partner. Please allow 5–10 working days for the amount to reflect, depending on your bank.",
-        "Cash on Delivery orders eligible for refund are processed via UPI or bank transfer to the details you provide after verification.",
         "Shipping charges are non-refundable except where the entire order is cancelled by us or a full-order transit failure is confirmed.",
-        "If a coupon or prepaid discount was applied, refunds are calculated on the amount actually paid after those discounts.",
+        "If a coupon was applied, refunds are calculated on the amount actually paid after that discount.",
       ],
     },
     {

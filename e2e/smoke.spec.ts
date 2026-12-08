@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 /**
- * Smoke / scaffold. Full COD path needs Supabase + seeded catalogue.
+ * Smoke / scaffold. Full checkout path needs Supabase + seeded catalogue.
  * Mock Razorpay verify is covered in unit tests; e2e expand when staging is ready.
  */
 test.describe("storefront smoke", () => {

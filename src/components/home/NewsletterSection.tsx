@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button, Input, toast } from "@heroui/react";
 import { BrandSpinner } from "@/components/shared/BrandSpinner";
 import { newsletter } from "@/data/home";
+import { trackMeta } from "@/lib/meta/pixel";
 
 export function NewsletterSection() {
   const [email, setEmail] = useState("");
@@ -21,6 +22,7 @@ export function NewsletterSection() {
       });
       const json = (await res.json()) as { error?: string; already?: boolean };
       if (!res.ok) throw new Error(json.error ?? "Could not subscribe");
+      if (!json.already) trackMeta("Lead", { content_name: "newsletter" });
       if (json.already) {
         toast.success("Already subscribed", {
           description: "This email is already on the welcome list.",

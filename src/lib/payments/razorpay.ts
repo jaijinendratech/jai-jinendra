@@ -8,7 +8,7 @@ function cleanEnv(name: string): string {
 }
 
 export const RAZORPAY_UNAVAILABLE_MESSAGE =
-  "Online payment is temporarily unavailable. Please choose Cash on Delivery or try again shortly.";
+  "Online payment is temporarily unavailable. Please try again shortly.";
 
 export function getRazorpayCredentials() {
   const keyId = cleanEnv("RAZORPAY_KEY_ID");
@@ -26,7 +26,7 @@ export function getRazorpayClient() {
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
-const MIN_AMOUNT_PAISE = 100;
+export const MIN_AMOUNT_PAISE = 100;
 
 export async function createRazorpayOrder(params: {
   amountPaise: number;

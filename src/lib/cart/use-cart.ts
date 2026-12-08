@@ -4,6 +4,8 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { CartLine, CartSummary } from "@/lib/cart/cart-service";
 import { calculateOrderTotals } from "@/lib/shipping";
 import { DEFAULT_SHIPPING_RULE } from "@/lib/shipping-rule";
+import { paiseToRupees } from "@/lib/meta/events";
+import { trackMeta } from "@/lib/meta/pixel";
 
 const empty: CartSummary = {
   items: [],
@@ -108,6 +110,24 @@ function applyOptimistic(line: OptimisticLine, qty: number) {
   emit();
 }
 
+/** Meta AddToCart for a quantity increase (the cart API takes absolute quantities). */
+function trackAddToCart(
+  line: Pick<CartLine, "variantId" | "productName" | "label" | "unitPricePaise">,
+  added: number,
+) {
+  if (added <= 0) return;
+  const price = paiseToRupees(line.unitPricePaise);
+  trackMeta("AddToCart", {
+    currency: "INR",
+    value: Math.round(price * added * 100) / 100,
+    content_type: "product",
+    content_ids: [line.variantId],
+    content_name: `${line.productName} · ${line.label}`,
+    contents: [{ id: line.variantId, quantity: added, item_price: price }],
+    num_items: added,
+  });
+}
+
 // One in-flight request per variant, latest quantity wins, so rapid +/- taps
 // can't land out of order on the server.
 const pending = new Map<string, { qty: number; running: boolean }>();
@@ -162,6 +182,9 @@ export function useCart() {
 
   const updateItem = useCallback(
     async (payload: { sku?: string; variantId?: string; qty: number }) => {
+      const before = new Map(
+        cartSnapshot.items.map((i) => [i.variantId, i.qty] as const),
+      );
       const res = await fetch("/api/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -169,8 +192,12 @@ export function useCart() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to update cart");
-      setCart(data as CartSummary);
-      return data as CartSummary;
+      const next = data as CartSummary;
+      for (const line of next.items) {
+        trackAddToCart(line, line.qty - (before.get(line.variantId) ?? 0));
+      }
+      setCart(next);
+      return next;
     },
     [],
   );
@@ -182,6 +209,9 @@ export function useCart() {
    */
   const setQuantity = useCallback(
     async (line: OptimisticLine, qty: number) => {
+      const prevQty =
+        cartSnapshot.items.find((i) => i.variantId === line.variantId)?.qty ?? 0;
+      trackAddToCart(line, qty - prevQty);
       applyOptimistic(line, qty);
       const key = line.variantId;
       const slot = pending.get(key);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal } from "@heroui/react";
 import { CheckCircle2, X } from "lucide-react";
 import { BrandSpinner } from "@/components/shared/BrandSpinner";
@@ -11,6 +11,8 @@ import { saveCheckoutAddressAction } from "@/lib/account/actions";
 import { useCart } from "@/lib/cart/use-cart";
 import { formatINR } from "@/lib/format";
 import { calculateOrderTotals } from "@/lib/shipping";
+import { paiseToRupees, purchaseEventId, type MetaCustomData } from "@/lib/meta/events";
+import { trackMeta } from "@/lib/meta/pixel";
 
 type RazorpaySuccessResponse = {
   razorpay_payment_id: string;
@@ -61,6 +63,22 @@ const INDIAN_STATES = [
   "Delhi",
 ];
 
+function metaCartContents(
+  items: { variantId: string; qty: number; unitPricePaise: number }[],
+): MetaCustomData {
+  const contents = items.map((i) => ({
+    id: i.variantId,
+    quantity: i.qty,
+    item_price: paiseToRupees(i.unitPricePaise),
+  }));
+  return {
+    content_type: "product",
+    content_ids: contents.map((c) => c.id),
+    contents,
+    num_items: contents.reduce((sum, c) => sum + c.quantity, 0),
+  };
+}
+
 export type SavedAddress = {
   id: string;
   name: string;
@@ -106,9 +124,6 @@ export function CheckoutForm({
 }) {
   const router = useRouter();
   const { cart, loading, refresh } = useCart();
-  const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "cod">(
-    "razorpay",
-  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
@@ -140,6 +155,18 @@ export function CheckoutForm({
   const [saveAddress, setSaveAddress] = useState(true);
   const [placed, setPlaced] = useState(false);
 
+  // Meta InitiateCheckout once the cart has loaded with items.
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (loading || checkoutTracked.current || cart.items.length === 0) return;
+    checkoutTracked.current = true;
+    trackMeta("InitiateCheckout", {
+      ...metaCartContents(cart.items),
+      currency: "INR",
+      value: paiseToRupees(cart.subtotalPaise),
+    });
+  }, [loading, cart.items, cart.subtotalPaise]);
+
   function setField(name: keyof AddressFields, value: string) {
     setFields((prev) => ({ ...prev, [name]: value }));
   }
@@ -168,9 +195,9 @@ export function CheckoutForm({
       calculateOrderTotals(
         cart.subtotalPaise,
         appliedCoupon?.discountPaise ?? 0,
-        { prepaid: paymentMethod === "razorpay", shippingRule: cart.shippingRule },
+        { shippingRule: cart.shippingRule },
       ),
-    [cart.subtotalPaise, cart.shippingRule, appliedCoupon?.discountPaise, paymentMethod],
+    [cart.subtotalPaise, cart.shippingRule, appliedCoupon?.discountPaise],
   );
 
   async function applyCoupon() {
@@ -240,19 +267,26 @@ export function CheckoutForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...payload,
-          paymentMethod,
+          paymentMethod: "razorpay",
           couponCode: appliedCoupon?.code ?? undefined,
         }),
       });
       const data = await orderRes.json();
       if (!orderRes.ok) throw new Error(data.error ?? "Order failed");
 
-      if (paymentMethod === "cod") {
-        void refresh();
-        setPlaced(true);
-        setSubmitting(false);
-        return;
-      }
+      // Browser half of the Purchase pair; the server sends the same event id
+      // once the order is confirmed, and Meta keeps one.
+      const purchaseData: MetaCustomData = {
+        ...metaCartContents(cart.items),
+        currency: "INR",
+        value: paiseToRupees(data.order.totalPaise),
+        order_id: data.order.orderNumber,
+      };
+      const trackPurchase = () =>
+        trackMeta("Purchase", purchaseData, {
+          eventId: purchaseEventId(data.order.id),
+          mirror: false,
+        });
 
       if (data.razorpay && window.Razorpay) {
         const orderId: string = data.order.id;
@@ -278,6 +312,7 @@ export function CheckoutForm({
               if (!verifyRes.ok) {
                 throw new Error(verifyData.error ?? "Payment verification failed");
               }
+              trackPurchase();
               void refresh();
               setPlaced(true);
               setSubmitting(false);
@@ -292,7 +327,7 @@ export function CheckoutForm({
           },
           modal: {
             ondismiss: () => {
-              // Unpaid orders are not kept: drop it so only paid/COD orders exist.
+              // Unpaid orders are not kept: drop it so only paid orders exist.
               void fetch("/api/orders/abandon", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -524,31 +559,12 @@ export function CheckoutForm({
         <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-5">
           <h2 className="font-display text-lg font-semibold">Payment method</h2>
           <div className="mt-4 space-y-2">
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-outline-variant/30 px-4 py-3">
-              <input
-                type="radio"
-                name="pm"
-                checked={paymentMethod === "razorpay"}
-                onChange={() => setPaymentMethod("razorpay")}
-              />
-              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            <div className="flex items-center gap-3 rounded-lg border border-outline-variant/30 px-4 py-3">
+              <CheckCircle2 className="h-4 w-4 text-secondary" aria-hidden />
+              <span className="text-sm font-semibold">
                 Pay online (UPI / Card / Netbanking)
-                <span className="rounded-full bg-secondary/15 px-2 py-0.5 text-[11px] font-bold tracking-wide text-secondary">
-                  ₹20 OFF
-                </span>
               </span>
-            </label>
-            <label className="flex cursor-pointer flex-col gap-1 rounded-lg border border-outline-variant/30 px-4 py-3">
-              <span className="flex items-center gap-3">
-                <input
-                  type="radio"
-                  name="pm"
-                  checked={paymentMethod === "cod"}
-                  onChange={() => setPaymentMethod("cod")}
-                />
-                <span className="text-sm font-semibold">Cash on delivery</span>
-              </span>
-            </label>
+            </div>
           </div>
         </section>
       </div>
@@ -632,14 +648,6 @@ export function CheckoutForm({
               <dt>Discount{appliedCoupon ? ` (${appliedCoupon.code})` : ""}</dt>
               <dd className="price font-semibold">
                 −{formatINR(totals.discountPaise / 100)}
-              </dd>
-            </div>
-          ) : null}
-          {paymentMethod === "razorpay" && totals.prepaidDiscountPaise > 0 ? (
-            <div className="flex justify-between text-secondary">
-              <dt>Prepaid discount</dt>
-              <dd className="price font-semibold">
-                −{formatINR(totals.prepaidDiscountPaise / 100)}
               </dd>
             </div>
           ) : null}

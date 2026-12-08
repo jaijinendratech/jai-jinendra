@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { AppToastProvider } from "@/components/shared/AppToastProvider";
 import { SearchParamToasts } from "@/components/shared/SearchParamToasts";
 import { siteConfig } from "@/data/home";
@@ -25,6 +26,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+// Meta Business Manager → Brand safety → Domains → "Meta-tag verification".
+const metaDomainVerification = process.env.META_DOMAIN_VERIFICATION?.trim();
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -69,6 +72,9 @@ export const metadata: Metadata = {
   ...(googleVerification
     ? { verification: { google: googleVerification } }
     : {}),
+  ...(metaDomainVerification
+    ? { other: { "facebook-domain-verification": metaDomainVerification } }
+    : {}),
   icons: {
     icon: siteConfig.logoMark.src,
     apple: siteConfig.logoMark.src,
@@ -96,6 +102,7 @@ export default function RootLayout({
         </Suspense>
         {children}
         <Analytics />
+        <MetaPixel />
       </body>
     </html>
   );

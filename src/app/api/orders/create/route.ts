@@ -7,6 +7,7 @@ import {
   zodErrorMessage,
 } from "@/lib/validation/schemas";
 import { getCustomerSessionUser } from "@/lib/auth";
+import { readMetaBrowserContext } from "@/lib/meta/capi";
 
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
       paymentMethod: body.paymentMethod,
       notes: body.notes,
       couponCode: body.couponCode,
+      meta: await readMetaBrowserContext(),
       address: {
         name: body.name,
         phone: body.phone,

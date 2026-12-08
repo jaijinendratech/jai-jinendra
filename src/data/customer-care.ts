@@ -52,7 +52,7 @@ export const supportFaqs = [
     id: "place-order",
     question: "How do I place an order?",
     answer:
-      "Browse the catalogue or Build Your Combo, add items to cart, and complete checkout with UPI, cards, net banking, or Cash on Delivery where available. You will receive an order confirmation by email or SMS.",
+      "Browse the catalogue or Build Your Combo, add items to cart, and complete checkout with UPI, cards, or net banking. You will receive an order confirmation by email or SMS.",
   },
   {
     id: "track",
@@ -88,7 +88,7 @@ export const supportFaqs = [
     id: "payment",
     question: "Which payment methods do you accept?",
     answer:
-      "UPI, Visa / Mastercard, net banking, and Cash on Delivery (where enabled). Card and UPI payments are processed by PCI-compliant gateways. We never store full card numbers.",
+      "UPI, Visa / Mastercard, and net banking. We do not offer Cash on Delivery. Card and UPI payments are processed by PCI-compliant gateways. We never store full card numbers.",
   },
   {
     id: "support-hours",
@@ -118,7 +118,7 @@ export const termsPrivacyContent = {
     {
       id: "pricing",
       title: "Pricing & Payment",
-      body: "Prices are listed in Indian Rupees (INR) and include applicable taxes unless stated otherwise. Payment must clear before dispatch except where Cash on Delivery is offered.",
+      body: "Prices are listed in Indian Rupees (INR) and include applicable taxes unless stated otherwise. Payment must clear before dispatch.",
     },
     {
       id: "use",
@@ -148,10 +148,15 @@ export const termsPrivacyContent = {
       body: "We share data with courier partners, payment gateways, and essential service providers under confidentiality obligations. We may disclose information if required by law.",
     },
     {
+      id: "advertising",
+      title: "Cookies & Advertising",
+      body: "We use the Meta Pixel and Meta Conversions API to measure our ads and show relevant offers on Facebook and Instagram. These record pages viewed, items added to cart, and purchases, along with cookie identifiers, IP address, and browser details. Where an email or phone number is shared with Meta, it is hashed first. Meta processes this data under its own policies. You can control ad personalisation in your Facebook/Instagram Ad Preferences or by blocking cookies in your browser.",
+    },
+    {
       id: "rights",
       title: "Your Rights",
       body: `You may request access, correction, or deletion of personal data we hold, subject to legal retention needs for invoices and tax. Contact ${siteConfig.email} for data requests.`,
     },
   ],
-  updatedLabel: "Last updated: March 2026",
+  updatedLabel: "Last updated: December 2026",
 } as const;

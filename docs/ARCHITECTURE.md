@@ -240,7 +240,7 @@ All routes under `src/app/api/`. Auth via Supabase session cookie or Bearer toke
 | GET | `/api/cart` | Fetch cart + stock validation | Session |
 | POST | `/api/cart` | Add / update / remove items | Session |
 | POST | `/api/checkout/validate` | Pincode, inventory, totals | Session |
-| POST | `/api/orders/create` | Create order (COD or Razorpay pending) | Session |
+| POST | `/api/orders/create` | Create order (Razorpay pending) | Session |
 | POST | `/api/payments/razorpay/create-order` | Create Razorpay order | Session |
 | POST | `/api/webhooks/razorpay` | Payment confirmation | Razorpay signature |
 | GET | `/api/orders/[id]` | Order detail | Session (owner or admin) |
@@ -305,11 +305,9 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending_payment: Online pay selected
-  [*] --> cod_confirmed: COD selected
+  [*] --> pending_payment: Checkout (online pay)
   pending_payment --> confirmed: Razorpay webhook
   pending_payment --> cancelled: Timeout or fail
-  cod_confirmed --> confirmed: Auto-confirm on create
   confirmed --> dispatched: Admin update
   dispatched --> delivered: Admin update
   confirmed --> cancelled: Admin cancel + restock
@@ -319,8 +317,8 @@ stateDiagram-v2
 | Status | Description |
 |--------|-------------|
 | `pending_payment` | Razorpay order created; awaiting payment |
-| `cod_confirmed` | COD order placed; payment on delivery |
-| `confirmed` | Paid or COD accepted; inventory decremented |
+| `cod_confirmed` | **Legacy only** (COD removed); kept so old orders still render |
+| `confirmed` | Paid; inventory decremented |
 | `dispatched` | Shipped |
 | `delivered` | Completed |
 | `cancelled` | Cancelled; inventory restocked |
@@ -353,7 +351,7 @@ sequenceDiagram
   N-->>R: 200 OK
 ```
 
-**COD path:** Skip Razorpay; create order with `cod_confirmed` → auto `confirmed`; send email; decrement inventory.
+**No COD:** Cash on Delivery and the flat ₹20 prepaid discount were removed. `POST /api/orders/create` rejects any `paymentMethod` other than `razorpay`. DB enum value `cod` and column `prepaid_discount_paise` remain only for historical orders.
 
 ---
 
@@ -369,12 +367,10 @@ flowchart TD
   F --> G[POST /api/checkout/validate]
   G --> H{Valid?}
   H -->|No| I[Show errors]
-  H -->|Yes| J[Review + payment method]
-  J --> K{COD or Online?}
-  K -->|COD| L[POST /api/orders/create]
-  K -->|Online| M[Razorpay flow]
-  L --> N[Confirmation + email]
-  M --> N
+  H -->|Yes| J[Review order]
+  J --> L[POST /api/orders/create]
+  L --> M[Razorpay flow]
+  M --> N[Confirmation + email]
 ```
 
 ---

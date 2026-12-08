@@ -218,7 +218,7 @@ export default async function AdminOrderDetailPage({
                 ) : null}
                 <p className="mb-3 text-xs text-on-surface-variant">
                   A Shiprocket order is created automatically once the order is
-                  paid (or placed as COD). If it failed, fix the cause and retry
+                  paid. If it failed, fix the cause and retry
                   here. Requires a valid Shiprocket API user in env.
                 </p>
                 <CreateShipmentForm

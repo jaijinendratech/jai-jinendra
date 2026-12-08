@@ -86,6 +86,20 @@ describe("createOrderBodySchema", () => {
     });
     expect(parsed.paymentMethod).toBe("razorpay");
   });
+
+  it("rejects cash on delivery", () => {
+    const result = createOrderBodySchema.safeParse({
+      paymentMethod: "cod",
+      name: "Asha",
+      phone: "9876543210",
+      email: "a@b.co",
+      line1: "x",
+      city: "Jaipur",
+      state: "RJ",
+      pincode: "302001",
+    });
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("phoneSchema", () => {

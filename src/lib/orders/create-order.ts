@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCartSummary, clearCart, clearCartForUser } from "@/lib/cart/cart-service";
+import { getCartSummary, clearCartForUser } from "@/lib/cart/cart-service";
 import { calculateOrderTotals } from "@/lib/shipping";
 import { getShippingRule } from "@/lib/shipping-rule.server";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/lib/coupons";
 import {
   createRazorpayOrder,
+  MIN_AMOUNT_PAISE as MIN_ONLINE_PAYMENT_PAISE,
   RAZORPAY_UNAVAILABLE_MESSAGE,
 } from "@/lib/payments/razorpay";
 import {
@@ -15,6 +16,7 @@ import {
   sendOrderConfirmationEmail,
 } from "@/lib/email/resend";
 import { ensureShiprocketShipment } from "@/lib/orders/shipping";
+import { queueMetaPurchase, type MetaBrowserContext } from "@/lib/meta/capi";
 import { after } from "next/server";
 import { revalidateTag } from "next/cache";
 import type { Database, Json } from "@/types/database";
@@ -76,9 +78,11 @@ export async function validateCheckout(userId: string, address: AddressInput) {
 export async function createOrder(params: {
   userId: string;
   address: AddressInput;
-  paymentMethod: "razorpay" | "cod";
+  paymentMethod: "razorpay";
   notes?: string;
   couponCode?: string;
+  /** Shopper's browser identifiers for the Meta Conversions API Purchase. */
+  meta?: MetaBrowserContext;
 }) {
   const { cart } = await validateCheckout(params.userId, params.address);
   const admin = createAdminClient();
@@ -103,25 +107,30 @@ export async function createOrder(params: {
   }
 
   const totals = calculateOrderTotals(cart.subtotalPaise, discountPaise, {
-    prepaid: params.paymentMethod === "razorpay",
     shippingRule: await getShippingRule(),
   });
 
-  // 1. Online payments: get the gateway order first. If keys are missing or
-  //    rejected this throws here, before anything is stored.
-  let rzOrder: Awaited<ReturnType<typeof createRazorpayOrder>> | null = null;
-  if (params.paymentMethod === "razorpay") {
-    try {
-      rzOrder = await createRazorpayOrder({
-        amountPaise: totals.totalPaise,
-        receipt: generateOrderNumber(),
-        notes: { user_id: params.userId },
-      });
-    } catch (err) {
-      // Missing/invalid keys or gateway errors are not the customer's to fix.
-      console.error("[orders/create] Razorpay order failed", err);
-      throw new Error(RAZORPAY_UNAVAILABLE_MESSAGE);
-    }
+  // Razorpay cannot charge below its minimum (e.g. a 100% coupon on an order
+  // with free shipping). Say so plainly instead of blaming the gateway.
+  if (totals.totalPaise < MIN_ONLINE_PAYMENT_PAISE) {
+    throw new Error(
+      "This order total is too low to pay online. Please remove the coupon or add more items.",
+    );
+  }
+
+  // 1. Get the gateway order first. If keys are missing or rejected this
+  //    throws here, before anything is stored.
+  let rzOrder: Awaited<ReturnType<typeof createRazorpayOrder>>;
+  try {
+    rzOrder = await createRazorpayOrder({
+      amountPaise: totals.totalPaise,
+      receipt: generateOrderNumber(),
+      notes: { user_id: params.userId },
+    });
+  } catch (err) {
+    // Missing/invalid keys or gateway errors are not the customer's to fix.
+    console.error("[orders/create] Razorpay order failed", err);
+    throw new Error(RAZORPAY_UNAVAILABLE_MESSAGE);
   }
 
   // 2. Redeem the coupon (atomic usage check) only once payment can proceed.
@@ -136,8 +145,7 @@ export async function createOrder(params: {
     ...params.address,
   };
 
-  const initialStatus =
-    params.paymentMethod === "cod" ? "cod_confirmed" : "pending_payment";
+  const initialStatus = "pending_payment" as const;
   const paymentStatus = "pending" as const;
 
   let order: Database["public"]["Tables"]["orders"]["Row"] | null = null;
@@ -155,7 +163,7 @@ export async function createOrder(params: {
         payment_status: paymentStatus,
         subtotal_paise: totals.subtotalPaise,
         discount_paise: totals.discountPaise,
-        prepaid_discount_paise: totals.prepaidDiscountPaise,
+        prepaid_discount_paise: 0,
         shipping_paise: totals.shippingPaise,
         total_paise: totals.totalPaise,
         coupon_id: couponId,
@@ -164,7 +172,7 @@ export async function createOrder(params: {
         customer_email: params.address.email,
         customer_phone: params.address.phone,
         notes: params.notes ?? null,
-        razorpay_order_id: rzOrder?.id ?? null,
+        razorpay_order_id: rzOrder.id,
       })
       .select("*")
       .single();
@@ -200,31 +208,6 @@ export async function createOrder(params: {
     // Never leave a half-written order behind.
     await admin.from("orders").delete().eq("id", order.id);
     throw itemsError;
-  }
-
-  if (params.paymentMethod === "cod") {
-    await confirmOrderInventory(order.id);
-    queueShipment(order.id);
-    await clearCart();
-    await sendNewOrderAlertEmail({
-      orderNumber: order.order_number,
-      totalPaise: totals.totalPaise,
-      paymentMethod: "cod",
-      customerName: params.address.name,
-      customerPhone: params.address.phone,
-      customerEmail: params.address.email,
-    }).catch(() => undefined);
-    if (params.address.email) {
-      await sendOrderConfirmationEmail({
-        to: params.address.email,
-        orderNumber: order.order_number,
-        totalPaise: totals.totalPaise,
-        discountPaise: totals.discountPaise,
-        prepaidDiscountPaise: totals.prepaidDiscountPaise,
-        paymentMethod: "cod",
-      }).catch(() => undefined);
-    }
-    return { order, razorpay: null };
   }
 
   return { order, razorpay: rzOrder };
@@ -317,6 +300,8 @@ async function refreshCatalogIfSoldOut(orderId: string) {
 export async function handleRazorpayPaymentSuccess(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
+  /** Only from the shopper's own request (verify-payment), never the webhook. */
+  meta?: MetaBrowserContext;
 }) {
   const admin = createAdminClient();
 
@@ -337,6 +322,7 @@ export async function handleRazorpayPaymentSuccess(params: {
   );
 
   queueShipment(order.id);
+  queueMetaPurchase(order.id, params.meta);
 
   if (order.user_id) {
     await clearCartForUser(order.user_id);
@@ -357,7 +343,6 @@ export async function handleRazorpayPaymentSuccess(params: {
       orderNumber: order.order_number,
       totalPaise: order.total_paise,
       discountPaise: order.discount_paise,
-      prepaidDiscountPaise: order.prepaid_discount_paise,
       paymentMethod: "razorpay",
     }).catch(() => undefined);
   }

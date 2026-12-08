@@ -13,7 +13,7 @@
 | Area | Rule |
 |------|------|
 | Shipping | Pan-India at launch; flat rate ₹79, free on orders ≥ ₹999 |
-| Payments | Razorpay (UPI / cards / netbanking) + COD (non-gateway path) |
+| Payments | Razorpay only (UPI / cards / netbanking). COD and the ₹20 prepaid discount were removed. |
 | Customer auth | **Account required** before payment |
 | Login | Email/password and Google (Supabase Auth) until Jio DLT is available; delivery phone stays on checkout |
 | Inventory | Full stock tracking per SKU/variant; block checkout when OOS |
@@ -172,7 +172,6 @@ Frontend types live in [`src/types/catalog.ts`](src/types/catalog.ts). Supabase 
 - [ ] Customer must login (phone OTP) before payment
 - [ ] Full pan-India checkout with address + pincode validation
 - [ ] Razorpay live/test payment → order confirmed → email sent
-- [ ] COD creates order without gateway charge
 - [ ] Inventory blocks OOS checkout (RPC enforced after migrations applied)
 - [ ] Admin can manage products, stock, orders, content, media
 - [ ] Track order works with order number + phone
@@ -180,6 +179,6 @@ Frontend types live in [`src/types/catalog.ts`](src/types/catalog.ts). Supabase 
 - [ ] Deployed on Vercel with all env vars; Production **READY**
 - [ ] Razorpay webhook URL live on production domain
 
-**Post-launch (Phase 2–3):** expand Playwright COD path, CSP report-only → enforce, optional shared rate-limit store if multi-instance needs it.
+**Post-launch (Phase 2–3):** expand Playwright checkout path, CSP report-only → enforce, optional shared rate-limit store if multi-instance needs it.
 
 See [`docs/ROADMAP.md`](docs/ROADMAP.md) for phase breakdown.

@@ -95,7 +95,7 @@ Living document. Update checkboxes as sprints complete. Source plan: E2E project
 
 - [x] Unit tests (Vitest foundation)
 - [x] CI pipeline
-- [ ] Expand Playwright: login → cart → COD
+- [ ] Expand Playwright: login → cart → Razorpay (test mode)
 - [ ] `sitemap.ts` / `robots.ts` audit
 - [x] Monitoring baseline (Vercel Analytics)
 - [ ] Production deploy READY + webhook 2xx
@@ -155,7 +155,6 @@ Living document. Update checkboxes as sprints complete. Source plan: E2E project
 - [ ] `POST /api/checkout/validate`
 - [ ] `POST /api/orders/create`
 - [ ] Razorpay create-order + webhook
-- [ ] COD path
 - [ ] Order confirmation page
 - [ ] Resend transactional emails
 - [ ] Track order API

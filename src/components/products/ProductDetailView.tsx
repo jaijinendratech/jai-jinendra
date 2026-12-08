@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check, ChevronDown, Minus, Plus, ShieldCheck, Truck } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@heroui/react";
 import { LazyProductGrid } from "@/components/products/LazyProductGrid";
@@ -13,6 +13,7 @@ import { useCart } from "@/lib/cart/use-cart";
 import { toast } from "@heroui/react";
 import { productTagLabels } from "@/lib/catalog/tags";
 import { formatINR } from "@/lib/format";
+import { trackMeta } from "@/lib/meta/pixel";
 import type { Product } from "@/types/catalog";
 import { purityFilters, spiceFilters } from "@/data/catalogue";
 
@@ -122,6 +123,26 @@ export function ProductDetailView({
   const showDietBlock = Boolean(spiceLabel || dietLabels.length || hallmarks.length);
   const showShipping = Boolean(product.shippingTitle || product.shippingNote);
   const showFreshness = Boolean(product.shelfLife || product.origin);
+
+  // Meta ViewContent once per product (variant switches are not new views).
+  useEffect(() => {
+    const variant = product.variants[0];
+    if (!variant) return;
+    const price = variant.price ?? product.price;
+    trackMeta("ViewContent", {
+      currency: "INR",
+      value: price,
+      content_type: "product",
+      content_ids: [variant.id],
+      content_name: product.name,
+      content_category:
+        typeof product.category === "string"
+          ? product.category
+          : product.category.title,
+      contents: [{ id: variant.id, quantity: 1, item_price: price }],
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id]);
 
   const shortDescription = introOnly(product.description);
   const longCopy = product.longDescription ?? product.description;

@@ -100,7 +100,7 @@ export const termsContent = {
           `Submitting an order is an offer to buy the products on these Terms. We accept the offer when we send an order confirmation, or when we dispatch the order, whichever is earlier. A payment authorisation alone is not acceptance if we later cancel because of unavailability, a pricing error, or a suspected breach of these Terms.`,
         ],
         [
-          `Online payments are processed by Razorpay Software Private Limited (Razorpay). Card, UPI, and net-banking credentials are collected by Razorpay or the relevant bank or UPI app. We do not store your full card number, card CVV, or UPI PIN. Cash on Delivery is available only where checkout offers it.`,
+          `Online payments are processed by Razorpay Software Private Limited (Razorpay). Card, UPI, and net-banking credentials are collected by Razorpay or the relevant bank or UPI app. We do not store your full card number, card CVV, or UPI PIN. Cash on Delivery is not available.`,
         ],
         [
           `You authorise us and Razorpay to charge the amount confirmed at checkout, including shipping. If a payment fails, is reversed, or is reported as unauthorised, we may pause or cancel the order until the payment is confirmed.`,

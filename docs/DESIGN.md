@@ -180,7 +180,7 @@ Generate in parallel tracks; export refs to `docs/stitch-refs/`.
 1. Cart — populated, empty, OOS warning
 2. Login — phone OTP entry + verify
 3. Checkout — address step
-4. Checkout — review + payment method (Razorpay / COD)
+4. Checkout — review + payment (Razorpay)
 5. Order confirmation
 6. Order tracking result
 

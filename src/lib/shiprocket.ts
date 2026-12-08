@@ -226,7 +226,8 @@ type AssignAwbResponse = {
 
 /**
  * Create a Shiprocket adhoc order and attempt AWB assignment.
- * Called automatically once an order is paid / COD-confirmed (pickup is NOT
+ * Called automatically once an order is paid (legacy COD orders still work;
+ * new orders are always prepaid). Pickup is NOT
  * requested here, that happens when an admin marks the order ready to ship).
  */
 export async function createShiprocketShipment(params: {

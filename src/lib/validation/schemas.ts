@@ -25,7 +25,13 @@ export const addressSchema = z.object({
 });
 
 export const createOrderBodySchema = z.object({
-  paymentMethod: z.enum(["razorpay", "cod"]).default("razorpay"),
+  // Online payment is the only method. Anything else (e.g. a stale tab still
+  // sending "cod") is rejected rather than silently converted.
+  paymentMethod: z
+    .literal("razorpay", {
+      error: "Online payment is the only available payment method.",
+    })
+    .default("razorpay"),
   notes: z.string().trim().max(500).optional(),
   couponCode: z
     .string()

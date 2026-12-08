@@ -4,6 +4,7 @@ import { Modal } from "@heroui/react";
 import { Copy, X } from "lucide-react";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
 import { RequiredMark } from "@/components/shared/RequiredMark";
+import { trackMeta } from "@/lib/meta/pixel";
 
 const DISMISS_KEY = "jj-offer-popup-dismissed";
 const COUPON_CODE = "FLAT10";
@@ -76,6 +77,7 @@ export function OfferPopup() {
         return;
       }
 
+      trackMeta("Lead", { content_name: "offer_popup" });
       rememberDismissed();
       setClaimed(true);
     } catch {
