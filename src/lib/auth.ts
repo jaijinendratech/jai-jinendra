@@ -18,6 +18,7 @@ import {
 import type { UserRole } from "@/types/database";
 import { getFixedOtp, isFixedOtpEnabled } from "@/lib/auth-config";
 import {
+  authCallbackUrl,
   authErrorKind,
   isValidEmail,
   isValidOtp,
@@ -494,8 +495,9 @@ export async function sendEmailCodeAction(
     options: {
       shouldCreateUser: true,
       // Used only if the email template also carries a link: it lands on the
-      // callback and still honours `next`.
-      emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      // callback, still honours `next`, and `flow=email` lets the callback
+      // explain a link opened in another browser instead of blaming Google.
+      emailRedirectTo: authCallbackUrl(origin, next, "email"),
       // Applied to new accounts only (sign-in implies acceptance, see form copy).
       data: { terms_accepted_at: new Date().toISOString() },
     },
@@ -601,7 +603,7 @@ export async function signInWithGoogleAction(formData: FormData) {
   );
 
   const origin = await authRedirectOrigin();
-  const redirectTo = `${origin}/auth/callback?next=${encodeURIComponent(next)}`;
+  const redirectTo = authCallbackUrl(origin, next, "google");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",

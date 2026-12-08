@@ -70,6 +70,119 @@ export function resolveLoginNext(
   return DEFAULT_LOGIN_NEXT;
 }
 
+/**
+ * Email from a legacy `/login?notice=confirm_email&email=...` link, used only
+ * to prefill the form. Returns null for anything that is not a plain, valid
+ * address (never trust the query string).
+ */
+export function parseLoginPrefillEmail(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const email = normalizeEmail(raw);
+  return isValidEmail(email) ? email : null;
+}
+
+/** `?notice=` values the login card shows itself (not as a toast). */
+export const LOGIN_CARD_NOTICES = new Set(["email_confirmed", "confirm_email"]);
+
+/**
+ * Marker on `/auth/callback?flow=` so the callback can tell an email link from
+ * a Google return without guessing. Links sent before this marker existed
+ * carry none; see `classifyCallbackFailure`.
+ */
+export type AuthCallbackFlow = "email" | "google";
+
+export function parseAuthCallbackFlow(
+  raw: string | null | undefined,
+): AuthCallbackFlow | null {
+  return raw === "email" || raw === "google" ? raw : null;
+}
+
+/** Absolute `/auth/callback` URL with a safe `next` and the flow marker. */
+export function authCallbackUrl(
+  origin: string,
+  next: string,
+  flow: AuthCallbackFlow,
+): string {
+  const search = new URLSearchParams({
+    next: safeRedirectPath(next, DEFAULT_LOGIN_NEXT),
+    flow,
+  });
+  return `${origin.replace(/\/$/, "")}/auth/callback?${search.toString()}`;
+}
+
+/** Email-link sign-in types the callback accepts (no recovery / email change). */
+export const EMAIL_LINK_OTP_TYPES = new Set(["email", "magiclink", "signup"]);
+
+/** Supabase `error_code`s that only email links produce. */
+const EMAIL_LINK_ERROR_CODES = new Set([
+  "otp_expired",
+  "otp_disabled",
+  "email_not_confirmed",
+  "flow_state_expired",
+  "flow_state_not_found",
+]);
+
+export type CallbackFailureInput = {
+  flow: AuthCallbackFlow | null;
+  /** A PKCE `code` was present (Google return, or an email link Supabase already verified). */
+  hasCode: boolean;
+  hasTokenHash: boolean;
+  otpType: string | null;
+  /** `?error=` / `?error_code=` that Supabase put on the redirect. */
+  providerError: string | null;
+  providerErrorCode: string | null;
+  /** `error.code` from exchangeCodeForSession, e.g. `pkce_code_verifier_not_found`. */
+  exchangeErrorCode: string | null;
+};
+
+export type CallbackFailure =
+  | { param: "notice"; value: "email_confirmed" }
+  | { param: "error"; value: "callback_failed" | "google_failed" };
+
+/**
+ * What to tell the customer when `/auth/callback` could not start a session.
+ * Never blames the password: none was involved.
+ *
+ * Key fact: Supabase only redirects an email link here with `?code=` after it
+ * has verified the link (which confirms the email). So a failed exchange for
+ * an email link means "confirmed, but no session in this browser", usually
+ * because the link was opened in another browser / app than the one that
+ * requested it and the PKCE code verifier cookie is missing.
+ */
+export function classifyCallbackFailure(input: CallbackFailureInput): CallbackFailure {
+  const emailLink =
+    input.flow === "email" ||
+    input.hasTokenHash ||
+    (input.otpType !== null && EMAIL_LINK_OTP_TYPES.has(input.otpType));
+  const google = input.flow === "google" && !emailLink;
+
+  if (input.providerError || input.providerErrorCode) {
+    if (google) return { param: "error", value: "google_failed" };
+    if (
+      emailLink ||
+      (input.providerErrorCode !== null &&
+        EMAIL_LINK_ERROR_CODES.has(input.providerErrorCode))
+    ) {
+      return { param: "error", value: "callback_failed" };
+    }
+    // Legacy return with no marker: Supabase's OAuth failures (cancelled
+    // Google prompt) are the remaining case.
+    return { param: "error", value: "google_failed" };
+  }
+
+  if (input.hasCode) {
+    if (google) return { param: "error", value: "google_failed" };
+    if (emailLink) return { param: "notice", value: "email_confirmed" };
+    // Legacy link with no marker. Google returns to the same browser, so a
+    // missing code verifier means an email link opened somewhere else.
+    if (input.exchangeErrorCode === "pkce_code_verifier_not_found") {
+      return { param: "notice", value: "email_confirmed" };
+    }
+  }
+
+  return { param: "error", value: "callback_failed" };
+}
+
 export type AuthErrorKind =
   | "email_registered"
   | "weak_password"

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  authCallbackUrl,
   authErrorKind,
+  classifyCallbackFailure,
+  parseAuthCallbackFlow,
+  parseLoginPrefillEmail,
   isValidEmail,
   isValidOtp,
   normalizeEmail,
@@ -10,7 +14,7 @@ import {
   sendCodeErrorCode,
   verifyCodeErrorCode,
 } from "@/lib/auth-login";
-import { authErrorMessage } from "@/lib/auth-messages";
+import { authErrorMessage, loginNoticeMessage } from "@/lib/auth-messages";
 
 describe("resolveLoginNext", () => {
   it("uses a safe form value", () => {
@@ -141,5 +145,117 @@ describe("authErrorKind", () => {
   it("nudges password failures toward the email code", () => {
     expect(authErrorMessage("invalid_credentials")).toMatch(/email code/i);
     expect(authErrorMessage("email_not_confirmed")).toMatch(/email code/i);
+  });
+});
+
+describe("login page prefill + notices", () => {
+  it("accepts only valid emails for prefill", () => {
+    expect(parseLoginPrefillEmail(" Foo@Example.com ")).toBe("foo@example.com");
+    expect(parseLoginPrefillEmail("not-an-email")).toBeNull();
+    expect(parseLoginPrefillEmail("<script>@x")).toBeNull();
+    expect(parseLoginPrefillEmail("")).toBeNull();
+    expect(parseLoginPrefillEmail(null)).toBeNull();
+  });
+
+  it("has friendly copy for card notices", () => {
+    expect(loginNoticeMessage("email_confirmed")).toMatch(/email is confirmed/i);
+    expect(loginNoticeMessage("confirm_email")).toBeTruthy();
+    expect(loginNoticeMessage("nope")).toBeNull();
+  });
+
+  it("never describes a link failure as a wrong password", () => {
+    expect(authErrorMessage("callback_failed")).not.toMatch(/password/i);
+    expect(authErrorMessage("callback_failed")).toMatch(/different browser/i);
+  });
+});
+
+describe("auth callback URLs", () => {
+  it("builds a callback URL with a safe next and the flow marker", () => {
+    const url = new URL(
+      authCallbackUrl("https://www.jaijinendrasweets.com/", "/checkout", "email"),
+    );
+    expect(url.pathname).toBe("/auth/callback");
+    expect(url.searchParams.get("next")).toBe("/checkout");
+    expect(url.searchParams.get("flow")).toBe("email");
+    expect(
+      new URL(authCallbackUrl("https://x.test", "//evil.com", "google")).searchParams.get(
+        "next",
+      ),
+    ).toBe("/account");
+  });
+
+  it("parses only known flows", () => {
+    expect(parseAuthCallbackFlow("email")).toBe("email");
+    expect(parseAuthCallbackFlow("google")).toBe("google");
+    expect(parseAuthCallbackFlow("other")).toBeNull();
+    expect(parseAuthCallbackFlow(null)).toBeNull();
+  });
+});
+
+describe("classifyCallbackFailure", () => {
+  const base = {
+    flow: null,
+    hasCode: false,
+    hasTokenHash: false,
+    otpType: null,
+    providerError: null,
+    providerErrorCode: null,
+    exchangeErrorCode: null,
+  } as const;
+
+  it("email link code that could not be exchanged: email is confirmed", () => {
+    expect(
+      classifyCallbackFailure({ ...base, flow: "email", hasCode: true }),
+    ).toEqual({ param: "notice", value: "email_confirmed" });
+    expect(
+      classifyCallbackFailure({
+        ...base,
+        hasCode: true,
+        exchangeErrorCode: "pkce_code_verifier_not_found",
+      }),
+    ).toEqual({ param: "notice", value: "email_confirmed" });
+    expect(
+      classifyCallbackFailure({ ...base, hasCode: true, otpType: "signup" }),
+    ).toEqual({ param: "notice", value: "email_confirmed" });
+  });
+
+  it("Google failures stay Google failures", () => {
+    expect(
+      classifyCallbackFailure({
+        ...base,
+        flow: "google",
+        hasCode: true,
+        exchangeErrorCode: "pkce_code_verifier_not_found",
+      }),
+    ).toEqual({ param: "error", value: "google_failed" });
+    expect(
+      classifyCallbackFailure({ ...base, flow: "google", providerError: "access_denied" }),
+    ).toEqual({ param: "error", value: "google_failed" });
+    expect(
+      classifyCallbackFailure({ ...base, providerError: "access_denied" }),
+    ).toEqual({ param: "error", value: "google_failed" });
+  });
+
+  it("expired / unknown email links fall back to callback_failed", () => {
+    expect(
+      classifyCallbackFailure({
+        ...base,
+        providerError: "access_denied",
+        providerErrorCode: "otp_expired",
+      }),
+    ).toEqual({ param: "error", value: "callback_failed" });
+    expect(
+      classifyCallbackFailure({ ...base, flow: "email", providerError: "access_denied" }),
+    ).toEqual({ param: "error", value: "callback_failed" });
+    expect(
+      classifyCallbackFailure({ ...base, hasTokenHash: true, otpType: "signup" }),
+    ).toEqual({ param: "error", value: "callback_failed" });
+    expect(classifyCallbackFailure(base)).toEqual({
+      param: "error",
+      value: "callback_failed",
+    });
+    expect(
+      classifyCallbackFailure({ ...base, hasCode: true, exchangeErrorCode: "flow_state_expired" }),
+    ).toEqual({ param: "error", value: "callback_failed" });
   });
 });

@@ -3,7 +3,11 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "@heroui/react";
+import { LOGIN_CARD_NOTICES } from "@/lib/auth-login";
 import { authErrorMessage } from "@/lib/auth-messages";
+
+/** Set by the error boundaries right before they reload a page from an older deploy. */
+export const SITE_UPDATED_RELOAD_KEY = "jj:site-updated-reload";
 
 /** "some_code-name" -> "Some code name" so raw codes never reach the user. */
 function humanize(code: string): string {
@@ -41,12 +45,29 @@ export function SearchParamToasts() {
   const router = useRouter();
   const seen = useRef<string | null>(null);
 
+  // After an automatic reload onto a newer deploy (see the error boundaries),
+  // tell the customer why the page reset so they simply try again.
   useEffect(() => {
-    const notice = searchParams.get("notice");
+    try {
+      if (window.sessionStorage.getItem(SITE_UPDATED_RELOAD_KEY)) {
+        window.sessionStorage.removeItem(SITE_UPDATED_RELOAD_KEY);
+        toast.info("We just updated the site. Please try that again.");
+      }
+    } catch {
+      // Storage blocked (private mode): nothing to show.
+    }
+  }, []);
+
+  useEffect(() => {
+    const rawNotice = searchParams.get("notice");
     const error = searchParams.get("error");
+    // The login card shows these itself (and prefills ?email=), then cleans
+    // the URL, so leave them in place for it.
+    const notice =
+      pathname === "/login" && rawNotice && LOGIN_CARD_NOTICES.has(rawNotice)
+        ? null
+        : rawNotice;
     if (!notice && !error) return;
-    // Shown as a modal by LoginForm, which needs the param to stay in the URL.
-    if (notice === "confirm_email" && !error) return;
 
     const key = `${pathname}?${notice ?? ""}|${error ?? ""}`;
     if (seen.current === key) return;
@@ -59,7 +80,7 @@ export function SearchParamToasts() {
     }
 
     const next = new URLSearchParams(searchParams.toString());
-    next.delete("notice");
+    if (notice) next.delete("notice");
     next.delete("error");
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });

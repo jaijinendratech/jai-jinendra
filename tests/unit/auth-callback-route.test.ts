@@ -97,6 +97,81 @@ describe("/auth/callback", () => {
     expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
 
+  it("tells the customer their email is confirmed when an email link is opened in another browser", async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "pkce_code_verifier_not_found", message: "verifier missing" },
+    });
+    const { GET } = await loadRoute();
+    const res = await GET(req("code=abc&flow=email&next=%2Fcheckout"));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("notice")).toBe("email_confirmed");
+    expect(location.searchParams.get("error")).toBeNull();
+    expect(location.searchParams.get("next")).toBe("/checkout");
+  });
+
+  it("treats legacy (unmarked) confirm links with a missing verifier as confirmed, never invalid_credentials", async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "pkce_code_verifier_not_found", message: "verifier missing" },
+    });
+    const { GET } = await loadRoute();
+    const res = await GET(req("code=abc&next=%2Faccount"));
+    const location = res.headers.get("location")!;
+    expect(location).toContain("notice=email_confirmed");
+    expect(location).not.toContain("invalid_credentials");
+  });
+
+  it("survives an exchange that throws instead of returning an error", async () => {
+    auth.exchangeCodeForSession.mockRejectedValue(
+      Object.assign(new Error("verifier missing"), {
+        code: "pkce_code_verifier_not_found",
+      }),
+    );
+    const { GET } = await loadRoute();
+    const res = await GET(req("code=abc&flow=email"));
+    expect(res.headers.get("location")).toContain("notice=email_confirmed");
+  });
+
+  it("reports a failed Google exchange as a Google error", async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { code: "pkce_code_verifier_not_found", message: "verifier missing" },
+    });
+    const { GET } = await loadRoute();
+    const res = await GET(req("code=abc&flow=google&next=%2Fcheckout"));
+    expect(res.headers.get("location")).toContain("error=google_failed");
+  });
+
+  it("maps an expired email link with the flow marker to callback_failed", async () => {
+    const { GET } = await loadRoute();
+    const res = await GET(req("error=access_denied&flow=email&next=%2Fcheckout"));
+    expect(res.headers.get("location")).toContain("error=callback_failed");
+  });
+
+  it("maps a failed token_hash link to callback_failed", async () => {
+    auth.verifyOtp.mockResolvedValue({
+      data: { user: null },
+      error: { code: "otp_expired", message: "Token has expired or is invalid" },
+    });
+    const { GET } = await loadRoute();
+    const res = await GET(req("token_hash=th&type=signup&next=%2Faccount"));
+    expect(res.headers.get("location")).toContain("error=callback_failed");
+  });
+
+  it("keeps next open-redirect safe on failures", async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { user: null },
+      error: { code: "pkce_code_verifier_not_found", message: "x" },
+    });
+    const { GET } = await loadRoute();
+    const res = await GET(req("code=abc&flow=email&next=%2F%2Fevil.com"));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.origin).toBe("https://www.jaijinendrasweets.com");
+    expect(location.searchParams.get("next")).toBe("/account");
+  });
+
   it("signs admins out", async () => {
     role = "admin";
     const { GET } = await loadRoute();

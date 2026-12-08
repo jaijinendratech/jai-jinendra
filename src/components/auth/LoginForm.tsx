@@ -4,6 +4,7 @@ import {
   Suspense,
   startTransition,
   useActionState,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -24,10 +25,13 @@ import {
   DEFAULT_LOGIN_NEXT,
   INITIAL_AUTH_ACTION_STATE,
   INITIAL_EMAIL_CODE_STATE,
+  LOGIN_CARD_NOTICES,
   OTP_RESEND_COOLDOWN_SECONDS,
+  authCallbackUrl,
   normalizeOtp,
+  parseLoginPrefillEmail,
 } from "@/lib/auth-login";
-import { authErrorMessage } from "@/lib/auth-messages";
+import { authErrorMessage, loginNoticeMessage } from "@/lib/auth-messages";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 
 type View = "email" | "code" | "password";
@@ -123,6 +127,61 @@ function UrlError() {
   );
 }
 
+type UrlNoticeState = { notice: string | null; email: string | null };
+
+/**
+ * `?notice=email_confirmed` (from the callback) and legacy
+ * `?notice=confirm_email&email=...` links from the old password sign-up.
+ * Latches the values, prefills a valid email, then removes `notice`/`email`
+ * from the address bar (keeps `next`). SearchParamToasts leaves these to us.
+ */
+function UrlNoticeInner({
+  onEmail,
+  hidden,
+}: {
+  onEmail: (email: string) => void;
+  hidden: boolean;
+}) {
+  const searchParams = useSearchParams();
+  const rawNotice = searchParams.get("notice");
+  const notice = rawNotice && LOGIN_CARD_NOTICES.has(rawNotice) ? rawNotice : null;
+  const email = parseLoginPrefillEmail(searchParams.get("email"));
+  const [latched, setLatched] = useState<UrlNoticeState | null>(null);
+  if (
+    (notice || email) &&
+    (latched?.notice !== notice || latched?.email !== email)
+  ) {
+    setLatched({ notice, email });
+  }
+
+  useEffect(() => {
+    if (!latched) return;
+    if (latched.email) onEmail(latched.email);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("notice") || url.searchParams.has("email")) {
+      if (latched.notice) url.searchParams.delete("notice");
+      url.searchParams.delete("email");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [latched, onEmail]);
+
+  const message = loginNoticeMessage(latched?.notice);
+  if (hidden || !message) return null;
+  return (
+    <Alert status="success" role="status">
+      <Alert.Description>{message}</Alert.Description>
+    </Alert>
+  );
+}
+
+function UrlNotice(props: { onEmail: (email: string) => void; hidden: boolean }) {
+  return (
+    <Suspense fallback={null}>
+      <UrlNoticeInner {...props} />
+    </Suspense>
+  );
+}
+
 export function LoginForm() {
   const [view, setView] = useState<View>("email");
   const [email, setEmail] = useState("");
@@ -209,6 +268,11 @@ export function LoginForm() {
     return () => window.removeEventListener("pageshow", onPageShow);
   }, []);
 
+  // Prefill from a legacy `?email=` link, without overwriting typed input.
+  const prefillEmail = useCallback((value: string) => {
+    setEmail((current) => current || value);
+  }, []);
+
   function switchView(nextView: View) {
     setView(nextView);
     setError(null);
@@ -237,7 +301,7 @@ export function LoginForm() {
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+          redirectTo: authCallbackUrl(window.location.origin, next, "google"),
           skipBrowserRedirect: true,
         },
       });
@@ -334,6 +398,7 @@ export function LoginForm() {
         <div aria-live="polite" className="space-y-2 empty:hidden">
           {error ? <ErrorAlert code={error} /> : null}
           {!error && !touched ? <UrlError /> : null}
+          <UrlNotice onEmail={prefillEmail} hidden={Boolean(error) || touched} />
         </div>
 
         {view === "email" ? (

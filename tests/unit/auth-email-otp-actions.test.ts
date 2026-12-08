@@ -105,7 +105,7 @@ describe("sendEmailCodeAction", () => {
     expect(arg.email).toBe("asha@example.com");
     expect(arg.options.shouldCreateUser).toBe(true);
     expect(arg.options.emailRedirectTo).toBe(
-      "https://www.jaijinendrasweets.com/auth/callback?next=%2Fcheckout",
+      "https://www.jaijinendrasweets.com/auth/callback?next=%2Fcheckout&flow=email",
     );
   });
 
@@ -128,7 +128,7 @@ describe("sendEmailCodeAction", () => {
       form({ email: "asha@example.com", next: "//evil.com" }),
     );
     expect(auth.signInWithOtp.mock.calls[0][0].options.emailRedirectTo).toBe(
-      "https://www.jaijinendrasweets.com/auth/callback?next=%2Faccount",
+      "https://www.jaijinendrasweets.com/auth/callback?next=%2Faccount&flow=email",
     );
   });
 
