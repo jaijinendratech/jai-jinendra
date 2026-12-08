@@ -59,3 +59,7 @@ next-env.d.ts
 # supabase cli temp
 supabase/.temp/
 
+
+# local repro / e2e scratch scripts
+.repro-tmp.mjs
+.tmp-e2e/
