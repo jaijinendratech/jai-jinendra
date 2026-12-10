@@ -3,7 +3,7 @@ import { heritage } from "@/data/home";
 export const aboutPage = {
   metaTitle: "About Jai Jinendra Sweets & Namkeens",
   metaDescription:
-    "Established in 1984 at Aerodrome Circle, Kota, a legacy of traditional taste, quality ingredients, Jain catering, and trusted sweets & namkeens.",
+    "Established in 1984 at Aerodrome Circle, Kota, a legacy of traditional taste, quality ingredients, premium catering, and trusted sweets & namkeens.",
   eyebrow: "A Legacy of Taste Since 1984",
   title: "About Jai Jinendra Sweets & Namkeens",
   intro:
@@ -25,7 +25,7 @@ export const aboutPage = {
       paragraphs: [
         "Our expertise in traditional Indian food also extends to catering for weddings, family functions, festivals, corporate events or any other special occasions. We help make celebrations more memorable with food that guests love.",
       ],
-      cta: { label: "Explore Jain catering", href: "/catering" },
+      cta: { label: "Explore premium catering", href: "/catering" },
     },
     {
       id: "trusted-brand",

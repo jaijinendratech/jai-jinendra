@@ -179,31 +179,55 @@ export const corporatePage = {
 } as const;
 
 export const cateringPage = {
-  metaTitle: "Jain Catering by Jai Jinendra",
+  metaTitle: "Premium Catering in Kota for Weddings & Events",
   metaDescription:
-    "Authentic Jain catering for weddings, religious functions, and special events. No onion, no garlic, no potato. Pure Jain food with magical taste from Jai Jinendra Sweets & Namkeens.",
-  eyebrow: "Events & Celebrations",
-  title: "Jain Catering by Jai Jinendra – Pure Jain Food, Magical Taste",
+    "Premium catering by Jai Jinendra, Kota's trusted name since 1984. Curated vegetarian menus, live counters, signature mithai and namkeen spreads for weddings, corporate events and private celebrations, with Jain menus on request.",
+  eyebrow: "Premium Catering",
+  title: "Premium Catering by Jai Jinendra: Crafted for Celebrations That Matter",
   intro:
-    "Looking for Jain catering for a wedding, religious function, family gathering or special event? Jai Jinendra offers authentic Jain food prepared according to Jain dietary protocols, with no onion, no garlic and no potato. Our experienced team focuses on delivering delicious, flavourful food without compromising on traditional Jain food practices.",
+    "From intimate gatherings to grand weddings, Jai Jinendra brings four decades of culinary heritage to your table. Our chefs craft curated vegetarian menus, from regal Rajasthani thalis and live chaat counters to signature mithai and dessert spreads, served with the finesse your guests deserve. Every menu is planned with you, cooked fresh in our own kitchens and presented with care, so you can host without a worry.",
   image: images.bannerSweetsLaddu,
-  imageAlt: "Assorted Jai Jinendra sweets arranged for an event",
+  imageAlt: "A premium spread of Jai Jinendra sweets arranged for a celebration",
   benefits: [
     {
-      title: "Authentic Jain Catering",
-      body: "No onion, no garlic, no potato + Magical taste.",
+      title: "Curated Menus",
+      body: "Bespoke vegetarian menus designed around your occasion, guests and taste, from Rajasthani royal thalis to pan-Indian and fusion spreads.",
     },
     {
-      title: "Extensive Menu Options with Consistent Taste",
-      body: "Variety with high standard quality.",
+      title: "Signature Sweets & Live Counters",
+      body: "Our celebrated mithai, fresh Kota kachoris, live chaat, jalebi and dessert stations that become the talk of the event.",
     },
     {
-      title: "Planned Quantities",
-      body: "Tell us your guest count and we will suggest portions so nothing runs short and little goes to waste.",
+      title: "Uncompromising Quality",
+      body: "Premium ingredients and hygienic kitchens trusted by Kota since 1984, with consistent taste at every scale.",
     },
     {
-      title: "Catering for Every Celebration",
-      body: "Weddings, religious functions, festivals, corporate events or other occasions.",
+      title: "Seamless Service",
+      body: "Planned portions, elegant presentation and a courteous service team, so you can focus on your guests while we take care of the food.",
+    },
+  ],
+  occasions: [
+    "Weddings & receptions",
+    "Engagements & sangeet",
+    "Corporate events & conferences",
+    "Birthdays & anniversaries",
+    "Festive & religious gatherings",
+    "Private dinners & house parties",
+  ],
+  occasionsNote:
+    "Need a Jain menu (no onion, no garlic, no root vegetables) or a festive falahari spread? Our chefs prepare them with the same care. Just mention it in your enquiry.",
+  steps: [
+    {
+      title: "Share your event",
+      body: "Tell us the date, venue city, guest count and the experience you have in mind.",
+    },
+    {
+      title: "Plan the menu",
+      body: "Our catering team suggests a tailored menu and portions, and refines it with you until it is just right.",
+    },
+    {
+      title: "We serve, you celebrate",
+      body: "Fresh food, elegant presentation and attentive service on the day, from the first course to the last sweet.",
     },
   ],
 } as const;
