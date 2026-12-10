@@ -32,7 +32,7 @@ const CUSTOMER_STATUS_LABELS: Record<string, string> = {
 
 export function OrderStatusChip({ status }: { status: string }) {
   return (
-    <span className="inline-flex items-center gap-1 capitalize">
+    <span className="inline-flex max-w-full items-center gap-1 capitalize">
       <StatusIcon status={status} />
       {CUSTOMER_STATUS_LABELS[status] ?? status.replace(/_/g, " ")}
     </span>
@@ -41,7 +41,7 @@ export function OrderStatusChip({ status }: { status: string }) {
 
 export function PaymentMethodLabel({ method }: { method: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 capitalize">
+    <span className="inline-flex max-w-full items-center gap-1.5 capitalize">
       {method === "cod" ? (
         <Banknote className="size-4 shrink-0" aria-hidden />
       ) : (
