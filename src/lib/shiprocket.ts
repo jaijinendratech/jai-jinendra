@@ -6,6 +6,21 @@ const BASE = "https://apiv2.shiprocket.in/v1/external";
 type TokenCache = { token: string; expiresAt: number };
 let memoryToken: TokenCache | null = null;
 
+/**
+ * After a rejected login, refuse to try again for a while. Shiprocket locks
+ * the account ("User blocked due to too many failed login attempts") after a
+ * handful of bad logins, and a batch of orders would otherwise burn through
+ * them in seconds, keeping the account blocked even after the password is fixed.
+ */
+const LOGIN_FAILURE_COOLDOWN_MS = 15 * 60 * 1000;
+let lastLoginFailure: { at: number; message: string } | null = null;
+
+/** Test hook. */
+export function resetShiprocketLoginStateForTests() {
+  memoryToken = null;
+  lastLoginFailure = null;
+}
+
 export type ShiprocketAddress = {
   name: string;
   phone: string;
@@ -192,6 +207,16 @@ export async function getShiprocketToken(force = false): Promise<string> {
     }
   }
 
+  if (lastLoginFailure && Date.now() - lastLoginFailure.at < LOGIN_FAILURE_COOLDOWN_MS) {
+    const minutes = Math.ceil(
+      (LOGIN_FAILURE_COOLDOWN_MS - (Date.now() - lastLoginFailure.at)) / 60_000,
+    );
+    throw new ShiprocketError(
+      `${lastLoginFailure.message} (not retrying for ${minutes} min to avoid locking the Shiprocket account; check SHIPROCKET_EMAIL / SHIPROCKET_PASSWORD)`,
+      0,
+    );
+  }
+
   const { email, password } = credentials();
   let data: { token?: string };
   try {
@@ -201,6 +226,12 @@ export async function getShiprocketToken(force = false): Promise<string> {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const status = err instanceof ShiprocketError ? err.status : 0;
+    // Bad credentials / locked account (4xx) start the cool-down; network
+    // errors and Shiprocket outages (5xx, timeouts) do not.
+    if (status >= 400 && status < 500) {
+      lastLoginFailure = { at: Date.now(), message: `Shiprocket login failed: ${message}` };
+    }
     throw new ShiprocketError(
       `Shiprocket login failed: ${message}`,
       // A rejected login is a config problem, not a stale token: never retry it.
@@ -212,6 +243,7 @@ export async function getShiprocketToken(force = false): Promise<string> {
     throw new Error("Shiprocket login did not return a token.");
   }
 
+  lastLoginFailure = null;
   const cache = {
     token: data.token,
     expiresAt: Date.now() + 9 * 24 * 60 * 60 * 1000,

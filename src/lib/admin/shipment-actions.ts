@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/env";
-import { isShiprocketConfigured } from "@/lib/shiprocket";
+import { getShiprocketToken, isShiprocketConfigured } from "@/lib/shiprocket";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   createShipmentAndRecord,
@@ -158,6 +158,22 @@ export async function syncPendingShipmentsAction(): Promise<SyncPendingShipments
   const pending = ((data ?? []) as (ShipmentStateRow & { id: string; order_number: string })[])
     .filter((row) => isShippableOrder(row) && row.shipping_status !== "creating")
     .slice(0, SYNC_BATCH_LIMIT);
+
+  if (pending.length === 0) {
+    return { ok: true, ...empty };
+  }
+
+  // Log in once up front. If the credentials are wrong, stop here: trying
+  // each order would repeat the failed login and get the account locked.
+  try {
+    await getShiprocketToken();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Shiprocket login failed.",
+      ...empty,
+    };
+  }
 
   const result = { ok: true, ...empty };
   for (const row of pending) {
