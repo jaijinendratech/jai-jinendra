@@ -52,9 +52,21 @@ export default async function AdminOrderDetailPage({
         title={order.orderNumber}
         description={`Placed ${new Date(order.placedAt).toLocaleString("en-IN")}`}
         actions={
-          <Link href="/admin/orders" className="text-sm font-semibold text-primary hover:underline">
-            Back to orders
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {order.status !== "pending_payment" ? (
+              // Plain link: the route streams a PDF download, no client JS needed.
+              <a
+                href={`/api/admin/orders/${order.dbId}/invoice`}
+                download
+                className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-sm font-semibold text-on-primary hover:opacity-90"
+              >
+                Download invoice
+              </a>
+            ) : null}
+            <Link href="/admin/orders" className="text-sm font-semibold text-primary hover:underline">
+              Back to orders
+            </Link>
+          </div>
         }
       />
 
