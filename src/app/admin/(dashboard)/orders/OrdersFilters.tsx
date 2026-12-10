@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   ORDER_STATUSES,
@@ -20,12 +20,18 @@ export function OrdersFilters({
   payment: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [query, setQuery] = useState(q);
   const [st, setSt] = useState(status);
   const [pay, setPay] = useState(payment);
 
   function apply(next?: { q?: string; status?: string; payment?: string }) {
     const params = new URLSearchParams();
+    // Keep the report period chosen above the table.
+    for (const key of ["from", "to"]) {
+      const value = searchParams.get(key);
+      if (value) params.set(key, value);
+    }
     const qq = next?.q ?? query;
     const ss = next?.status ?? st;
     const pp = next?.payment ?? pay;
