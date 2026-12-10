@@ -22,6 +22,7 @@ import {
   type ShipmentTrigger,
 } from "@/lib/orders/shipment-queue";
 import { queueMetaPurchase, type MetaBrowserContext } from "@/lib/meta/capi";
+import type { OrderEmailAddress } from "@/lib/email/order-confirmation";
 import { after } from "next/server";
 import { revalidateTag } from "next/cache";
 import type { Database, Json } from "@/types/database";
@@ -362,31 +363,48 @@ export async function handleRazorpayPaymentSuccess(params: {
       reason: `payment_status_${confirmed?.payment_status}`,
     });
   }
-  queueMetaPurchase(order.id, params.meta);
+  const paid = (confirmed?.payment_status ?? "paid") === "paid";
+  if (paid) queueMetaPurchase(order.id, params.meta);
 
   if (order.user_id) {
     await clearCartForUser(order.user_id);
   }
 
+  const address = (order.address_snapshot ?? null) as OrderEmailAddress | null;
+
   await sendNewOrderAlertEmail({
     orderNumber: order.order_number,
     totalPaise: order.total_paise,
     paymentMethod: "razorpay",
-    customerName: (order.address_snapshot as { name?: string } | null)?.name,
+    customerName: address?.name,
     customerPhone: order.customer_phone,
     customerEmail: order.customer_email,
-  }).catch(() => undefined);
+  }).catch(() => undefined); // logged inside sendEmail
 
-  if (order.customer_email) {
+  if (order.customer_email && paid) {
+    const { data: items } = await admin
+      .from("order_items")
+      .select("name_snapshot, qty, unit_price_paise")
+      .eq("order_id", order.id);
+
     await sendOrderConfirmationEmail({
       to: order.customer_email,
       orderNumber: order.order_number,
-      totalPaise: order.total_paise,
+      customerName: address?.name,
+      items: (items ?? []).map((i) => ({
+        name: i.name_snapshot ?? "Item",
+        qty: i.qty,
+        unitPricePaise: i.unit_price_paise,
+      })),
+      subtotalPaise: order.subtotal_paise,
+      shippingPaise: order.shipping_paise,
       discountPaise: order.discount_paise,
       // Orders placed before the ₹20 prepaid discount was removed still carry it.
       prepaidDiscountPaise: order.prepaid_discount_paise,
+      totalPaise: order.total_paise,
       paymentMethod: "razorpay",
-    }).catch(() => undefined);
+      address,
+    }).catch(() => undefined); // logged inside sendEmail; never fail a paid order over email
   }
 
   return confirmed ?? order;

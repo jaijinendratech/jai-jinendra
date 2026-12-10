@@ -3,12 +3,18 @@ import path from "node:path";
 import { generateInvoicePdf, type InvoiceData } from "@/lib/invoice/generate";
 import { invoiceSeller } from "@/lib/invoice/seller";
 
-/** Columns needed to build an invoice; select with `INVOICE_ORDER_SELECT`. */
+/**
+ * Columns needed to build an invoice. `*` (not a column list) so the select
+ * keeps working on a database where migration 021 (invoice_number) has not
+ * been applied yet.
+ */
 export const INVOICE_ORDER_SELECT =
-  "order_number, created_at, status, payment_method, payment_status, subtotal_paise, discount_paise, prepaid_discount_paise, shipping_paise, total_paise, coupon_code, customer_email, customer_phone, address_snapshot, order_items(name_snapshot, sku_snapshot, qty, unit_price_paise)";
+  "*, order_items(name_snapshot, sku_snapshot, qty, unit_price_paise)";
 
 export type InvoiceOrderRow = {
   order_number: string;
+  /** JJW-MMYY-XXXX, assigned when the order was paid (migration 021). Null for older orders. */
+  invoice_number?: string | null;
   created_at: string;
   status: string;
   payment_method: string;
@@ -35,10 +41,15 @@ const PAYMENT_LABELS: Record<string, string> = {
   razorpay: "Online (Razorpay)",
 };
 
+/** New orders carry JJW-MMYY-XXXX; orders paid before it existed keep INV-<order number>. */
+export function invoiceNumberFor(order: Pick<InvoiceOrderRow, "order_number" | "invoice_number">) {
+  return order.invoice_number?.trim() || `INV-${order.order_number}`;
+}
+
 export function buildInvoiceData(order: InvoiceOrderRow): InvoiceData {
   const addr = order.address_snapshot ?? {};
   return {
-    invoiceNumber: `INV-${order.order_number}`,
+    invoiceNumber: invoiceNumberFor(order),
     orderNumber: order.order_number,
     orderDate: new Date(order.created_at).toLocaleDateString("en-IN", {
       day: "2-digit",
@@ -95,7 +106,7 @@ export async function invoicePdfResponse(order: InvoiceOrderRow): Promise<Respon
   return new Response(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="Invoice-${order.order_number}.pdf"`,
+      "Content-Disposition": `attachment; filename="Invoice-${invoiceNumberFor(order)}.pdf"`,
       "Cache-Control": "private, no-store",
     },
   });

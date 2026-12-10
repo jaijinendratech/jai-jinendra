@@ -532,6 +532,7 @@ export type Database = {
         Row: {
           id: string;
           order_number: string;
+          invoice_number: string | null;
           user_id: string | null;
           status: OrderStatus;
           payment_method: PaymentMethod;
@@ -566,6 +567,7 @@ export type Database = {
         Insert: {
           id?: string;
           order_number: string;
+          invoice_number?: string | null;
           user_id?: string | null;
           status?: OrderStatus;
           payment_method: PaymentMethod;
@@ -600,6 +602,7 @@ export type Database = {
         Update: {
           id?: string;
           order_number?: string;
+          invoice_number?: string | null;
           user_id?: string | null;
           status?: OrderStatus;
           payment_method?: PaymentMethod;

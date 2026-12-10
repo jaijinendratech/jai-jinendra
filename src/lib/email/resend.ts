@@ -9,6 +9,10 @@ import {
   sanitizeEmailBody,
   unsubscribeUrl,
 } from "@/lib/email/broadcast";
+import {
+  buildOrderConfirmationEmail,
+  type OrderConfirmationEmailInput,
+} from "@/lib/email/order-confirmation";
 
 function getResend() {
   return new Resend(getEnv("RESEND_API_KEY", true)!);
@@ -32,41 +36,60 @@ async function withRetry<T>(
   throw lastErr;
 }
 
-export async function sendOrderConfirmationEmail(params: {
-  to: string;
-  orderNumber: string;
-  totalPaise: number;
-  paymentMethod: string;
-  discountPaise?: number;
-  prepaidDiscountPaise?: number;
-}) {
-  const from = getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
-  const resend = getResend();
-  const total = (params.totalPaise / 100).toFixed(2);
-  const coupon =
-    params.discountPaise && params.discountPaise > 0
-      ? `<p>Coupon discount: −₹${(params.discountPaise / 100).toFixed(2)}</p>`
-      : "";
-  const prepaid =
-    params.prepaidDiscountPaise && params.prepaidDiscountPaise > 0
-      ? `<p>Prepaid discount: −₹${(params.prepaidDiscountPaise / 100).toFixed(2)}</p>`
-      : "";
+type SendPayload = Parameters<Resend["emails"]["send"]>[0];
 
-  await withRetry(() =>
-    resend.emails.send({
-      from,
-      to: params.to,
-      subject: `Order confirmed, ${params.orderNumber}`,
-      html: `
-      <h1>Thank you for your order!</h1>
-      <p>Order <strong>${params.orderNumber}</strong> has been received.</p>
-      ${coupon}
-      ${prepaid}
-      <p>Total: ₹${total} (${params.paymentMethod.toUpperCase()})</p>
-      <p><a href="${getSiteUrl()}/track-order">Track your order</a></p>
-    `,
-    }),
-  );
+/**
+ * Resend's SDK does not throw on API errors (bad key, unverified sender
+ * domain, sandbox recipient limits): it resolves with `{ error }`. Turn that
+ * into an exception so `withRetry` retries and callers can log it, instead of
+ * silently treating a rejected email as sent.
+ */
+async function sendEmail(kind: string, payload: SendPayload) {
+  const resend = getResend();
+  try {
+    const result = await withRetry(async () => {
+      const { data, error } = await resend.emails.send(payload);
+      if (error) {
+        throw new Error(`${error.name ?? "resend_error"}: ${error.message}`);
+      }
+      return data;
+    });
+    console.info(JSON.stringify({ event: "email_sent", kind, id: result?.id }));
+    return result;
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "email_error",
+        kind,
+        from: typeof payload.from === "string" ? payload.from.replace(/^.*</, "").replace(/>$/, "") : undefined,
+        error: err instanceof Error ? err.message : "unknown",
+      }),
+    );
+    throw err;
+  }
+}
+
+function fromAddress() {
+  return getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
+}
+
+export async function sendOrderConfirmationEmail(
+  params: Omit<OrderConfirmationEmailInput, "siteUrl"> & { to: string },
+) {
+  const { to, ...input } = params;
+  const { subject, html, text } = buildOrderConfirmationEmail({
+    ...input,
+    siteUrl: getSiteUrl(),
+  });
+  const replyTo = getEnv("ORDER_NOTIFY_EMAIL") ?? getEnv("ADMIN_EMAIL");
+  await sendEmail("order_confirmation", {
+    from: fromAddress(),
+    to,
+    subject,
+    html,
+    text,
+    ...(replyTo ? { replyTo } : {}),
+  });
 }
 
 /** Delivers the welcome-offer coupon claimed through the homepage popup. */
@@ -75,12 +98,10 @@ export async function sendOfferCouponEmail(params: {
   name: string;
   couponCode: string;
 }) {
-  const from = getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
-  const resend = getResend();
+  const from = fromAddress();
   const name = escapeHtml(params.name);
 
-  await withRetry(() =>
-    resend.emails.send({
+  await sendEmail("offer_coupon", {
       from,
       to: params.to,
       subject: "Your 10% off coupon from Jai Jinendra",
@@ -91,8 +112,7 @@ export async function sendOfferCouponEmail(params: {
       <p>Enter it at checkout to claim your discount.</p>
       <p><a href="${getSiteUrl()}/catalogue">Start shopping</a></p>
     `,
-    }),
-  );
+  });
 }
 
 /** Alerts the shop owner that a new order was placed. */
@@ -106,14 +126,12 @@ export async function sendNewOrderAlertEmail(params: {
 }) {
   const to = getEnv("ORDER_NOTIFY_EMAIL") ?? getEnv("ADMIN_EMAIL");
   if (!to) return;
-  const from = getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
-  const resend = getResend();
+  const from = fromAddress();
   const total = (params.totalPaise / 100).toFixed(2);
   const line = (label: string, value?: string | null) =>
     value ? `<p>${label}: ${escapeHtml(value)}</p>` : "";
 
-  await withRetry(() =>
-    resend.emails.send({
+  await sendEmail("new_order_alert", {
       from,
       to,
       subject: `New order ${params.orderNumber}, ₹${total} (${params.paymentMethod.toUpperCase()})`,
@@ -126,8 +144,7 @@ export async function sendNewOrderAlertEmail(params: {
       ${line("Email", params.customerEmail)}
       <p><a href="${getSiteUrl()}/admin/orders">Open in admin</a></p>
     `,
-    }),
-  );
+  });
 }
 
 function escapeHtml(value: string) {
@@ -143,11 +160,9 @@ export async function sendOrderStatusEmail(params: {
   orderNumber: string;
   status: string;
 }) {
-  const from = getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
-  const resend = getResend();
+  const from = fromAddress();
 
-  await withRetry(() =>
-    resend.emails.send({
+  await sendEmail("order_status", {
       from,
       to: params.to,
       subject: `Order ${params.orderNumber}, ${params.status}`,
@@ -155,8 +170,7 @@ export async function sendOrderStatusEmail(params: {
       <p>Your order <strong>${params.orderNumber}</strong> is now <strong>${params.status}</strong>.</p>
       <p><a href="${getSiteUrl()}/track-order">Track your order</a></p>
     `,
-    }),
-  );
+  });
 }
 
 export type BroadcastRecipient = { email: string; unsubscribeToken: string };
@@ -174,7 +188,7 @@ export async function sendBroadcast(params: {
   ctaUrl?: string | null;
   recipients: BroadcastRecipient[];
 }): Promise<{ sent: number; failed: number; errors: string[] }> {
-  const from = getEnv("EMAIL_FROM") ?? "orders@jaijinendrasweets.com";
+  const from = fromAddress();
   const resend = getResend();
   const body = sanitizeEmailBody(params.bodyHtml);
 
