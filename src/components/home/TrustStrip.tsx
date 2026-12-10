@@ -43,8 +43,8 @@ const platformRatings = [
     logo: "/brand/zomato-seeklogo.png",
     width: 2000,
     height: 423,
-    rating: "4.3+",
-    customers: "14k+",
+    rating: "4.4+",
+    customers: "21k+",
   },
 ] as const;
 

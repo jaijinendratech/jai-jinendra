@@ -8,8 +8,8 @@ export function DeliveryPlatformRatings() {
     >
       <div className="container-jj flex justify-center">
         <Image
-          src="/brand/swiggy-zomato-rating.png"
-          alt="Swiggy 4.5+ and Zomato 4.3+ customer ratings"
+          src="/brand/swiggy-zomato-ratings-2026.png"
+          alt="Swiggy 4.5+ (98K+ ratings) and Zomato 4.4+ (21,000+ ratings) customer ratings"
           width={720}
           height={200}
           className="h-auto w-full max-w-2xl object-contain"
