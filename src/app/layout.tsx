@@ -75,10 +75,9 @@ export const metadata: Metadata = {
   ...(metaDomainVerification
     ? { other: { "facebook-domain-verification": metaDomainVerification } }
     : {}),
-  icons: {
-    icon: siteConfig.logoMark.src,
-    apple: siteConfig.logoMark.src,
-  },
+  // Icons come from the app/ file conventions (favicon.ico, icon.png,
+  // apple-icon.png): square, crawlable and multiples of 48px as Google
+  // Search requires. Do not point icons at the non-square brand mark.
 };
 
 /**
