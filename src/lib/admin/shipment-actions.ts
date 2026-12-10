@@ -108,3 +108,70 @@ export async function createOrderShipmentAction(
   }
   return { ok: true };
 }
+
+export type SyncPendingShipmentsResult = {
+  ok: boolean;
+  error?: string;
+  created: number;
+  failed: number;
+  /** Order number + reason for each failure (first few). */
+  failures: string[];
+};
+
+/** Most orders one click pushes; keeps the server action well inside its time limit. */
+const SYNC_BATCH_LIMIT = 15;
+
+/**
+ * Admin: push every paid, confirmed order that has no Shiprocket shipment
+ * yet (e.g. orders placed while Shiprocket was not configured). Orders are
+ * processed one by one through the same idempotent path as the per-order button.
+ */
+export async function syncPendingShipmentsAction(): Promise<SyncPendingShipmentsResult> {
+  await requireAdmin();
+  const empty = { created: 0, failed: 0, failures: [] as string[] };
+
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: "Supabase is required for Shiprocket.", ...empty };
+  }
+  if (!isShiprocketConfigured()) {
+    return {
+      ok: false,
+      error:
+        "Shiprocket is not configured on this deployment. Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD in Vercel and redeploy.",
+      ...empty,
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("orders")
+    .select(
+      "id, order_number, status, payment_status, payment_method, shipment_id, awb_code, shipping_status, shipping_error",
+    )
+    .in("status", ["confirmed", "cod_confirmed", "ready_to_ship"])
+    .is("shipment_id", null)
+    .is("awb_code", null)
+    .order("created_at", { ascending: true })
+    .limit(100);
+  if (error) return { ok: false, error: "Could not load orders.", ...empty };
+
+  const pending = ((data ?? []) as (ShipmentStateRow & { id: string; order_number: string })[])
+    .filter((row) => isShippableOrder(row) && row.shipping_status !== "creating")
+    .slice(0, SYNC_BATCH_LIMIT);
+
+  const result = { ok: true, ...empty };
+  for (const row of pending) {
+    const outcome = await createShipmentAndRecord(row.id, "admin");
+    if (outcome.ok && outcome.created) {
+      result.created += 1;
+    } else if (!outcome.ok) {
+      result.failed += 1;
+      if (result.failures.length < 5) {
+        result.failures.push(`${row.order_number}: ${outcome.error}`);
+      }
+    }
+  }
+
+  revalidatePath("/admin/orders");
+  return result;
+}

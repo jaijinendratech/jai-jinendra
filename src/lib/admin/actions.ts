@@ -452,6 +452,22 @@ export async function updateOrderStatusAction(
       return cancelled;
     }
 
+    if (next === "ready_to_ship") {
+      // Same path as the "Ready to ship" button: create the Shiprocket order
+      // if missing, assign the AWB and book the courier pickup. The status
+      // only changes once Shiprocket accepts the pickup.
+      const { markReadyToShip } = await import("@/lib/orders/shipping");
+      const result = await markReadyToShip(orderId);
+      revalidateOrderViews(orderId, false);
+      return result.ok
+        ? actionOk(
+            result.alreadyScheduled
+              ? "Courier pickup was already booked in Shiprocket."
+              : "Sent to Shiprocket: AWB assigned and courier pickup booked.",
+          )
+        : actionFail(`Shiprocket: ${result.error}`);
+    }
+
     const { data, error } = await admin
       .from("orders")
       .update({ status: next, updated_at: new Date().toISOString() })

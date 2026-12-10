@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getAdminOrders, getIntegrationStatus } from "@/lib/admin/queries";
 import { AdminPageHeader } from "@/components/admin/ui";
+import { SyncShipmentsButton } from "@/components/admin/SyncShipmentsButton";
 import { OrdersFilters } from "./OrdersFilters";
 import { OrdersTable } from "./OrdersTable";
 
@@ -33,6 +34,7 @@ export default async function AdminOrdersPage({
       <AdminPageHeader
         title="Orders"
         description="Follow every order from kitchen to doorstep."
+        actions={<SyncShipmentsButton />}
       />
 
       <OrdersFilters

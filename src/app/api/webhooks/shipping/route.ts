@@ -70,11 +70,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, duplicate: true });
     }
 
-    const { data: order } = await admin
+    let { data: order } = await admin
       .from("orders")
       .select("id, status, awb_code, shipment_id")
       .eq("awb_code", awb)
       .maybeSingle();
+
+    // Courier assigned from the Shiprocket panel: our row has no AWB yet, but
+    // Shiprocket echoes our order number as order_id (channel order id).
+    const channelOrderId =
+      payload.order_id != null ? String(payload.order_id).trim() : "";
+    if (!order && channelOrderId) {
+      ({ data: order } = await admin
+        .from("orders")
+        .select("id, status, awb_code, shipment_id")
+        .eq("order_number", channelOrderId)
+        .maybeSingle());
+    }
 
     if (!order) {
       logPaymentEvent("shipping_webhook_unmatched", { awb });
@@ -86,12 +98,19 @@ export async function POST(request: Request) {
     const patch: {
       shipping_status: string;
       courier_name?: string | null;
+      awb_code?: string;
+      tracking_url?: string;
       status?: OrderStatus;
       updated_at: string;
     } = {
       shipping_status: shippingStatus,
       updated_at: new Date().toISOString(),
     };
+
+    if (!order.awb_code) {
+      patch.awb_code = awb.slice(0, 64);
+      patch.tracking_url = `https://shiprocket.co/tracking/${encodeURIComponent(awb)}`;
+    }
 
     if (payload.courier_name?.trim()) {
       patch.courier_name = payload.courier_name.trim().slice(0, 120);
