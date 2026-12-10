@@ -1,5 +1,6 @@
 "use client";
 
+import { FileDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatINR } from "@/lib/format";
@@ -61,8 +62,8 @@ export function OrdersTable({
               <th className="px-4 py-3 font-semibold">Payment</th>
               <th className="px-4 py-3 font-semibold">Status</th>
               <th className="px-4 py-3 font-semibold">Total</th>
-              <th className="w-12 px-4 py-3 text-right font-semibold">
-                <span className="sr-only">Actions</span>
+              <th className="w-32 px-4 py-3 text-right font-semibold">
+                <span className="sr-only">Invoice and actions</span>
               </th>
             </tr>
           </thead>
@@ -142,11 +143,26 @@ export function OrdersTable({
                   {formatINR(order.total)}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <OrderRowActions
-                    orderId={order.id}
-                    dbId={order.dbId}
-                    enabled={supabase}
-                  />
+                  <div className="flex items-center justify-end gap-1.5">
+                    {/* An unpaid online attempt never became an order: nothing to invoice. */}
+                    {supabase && order.status !== "pending_payment" ? (
+                      <a
+                        href={`/api/admin/orders/${order.dbId}/invoice`}
+                        download
+                        title={`Download invoice for ${order.id}`}
+                        aria-label={`Download invoice for ${order.id}`}
+                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-outline-variant/40 px-2.5 text-xs font-semibold text-on-surface-variant hover:border-primary hover:text-primary"
+                      >
+                        <FileDown className="h-4 w-4" aria-hidden />
+                        Invoice
+                      </a>
+                    ) : null}
+                    <OrderRowActions
+                      orderId={order.id}
+                      dbId={order.dbId}
+                      enabled={supabase}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
