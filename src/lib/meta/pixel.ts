@@ -6,6 +6,7 @@ import {
   type MetaMirroredEvent,
   type MetaStandardEvent,
 } from "@/lib/meta/events";
+import { trackGaFromMeta } from "@/lib/analytics/ga";
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -78,6 +79,8 @@ export function trackMeta(
   customData: MetaCustomData = {},
   options: { eventId?: string; mirror?: boolean } = {},
 ) {
+  // Every storefront event also goes to Google Analytics (no-op without an id).
+  trackGaFromMeta(eventName, customData);
   try {
     if (!ensureMetaPixel()) return;
     const eventId = options.eventId ?? newEventId(eventName);

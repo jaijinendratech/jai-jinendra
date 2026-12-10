@@ -248,7 +248,7 @@ export function queueMetaPurchase(orderId: string, browser?: MetaBrowserContext)
         item_price: paiseToRupees(i.unit_price_paise),
       }));
 
-      await sendMetaEvent({
+      const sent = await sendMetaEvent({
         eventName: "Purchase",
         eventId: purchaseEventId(order.id),
         customData: {
@@ -271,6 +271,16 @@ export function queueMetaPurchase(orderId: string, browser?: MetaBrowserContext)
         },
         browser,
       });
+      if (sent) {
+        console.info(
+          JSON.stringify({
+            event: "meta_capi_sent",
+            meta_event: "Purchase",
+            order_number: order.order_number,
+            with_browser_ids: Boolean(browser?.fbp || browser?.fbc),
+          }),
+        );
+      }
     } catch (err) {
       console.warn(
         JSON.stringify({
