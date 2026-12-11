@@ -17,7 +17,7 @@ export const shippingReturnsContent = {
       id: "delivery",
       title: "Delivery",
       paragraphs: [
-        `Free pan-India delivery on orders above ₹999. Orders under ₹999 may include a flat express shipping fee shown at checkout.`,
+        "We deliver across India. Your cart and checkout show the shipping fee and current free delivery threshold.",
         `Fresh batches are packed the same day when possible and dispatched within 24 hours via air-courier partners. Metro cities typically receive parcels in 2–4 working days; remote pin codes may take 4–7 working days.`,
       ],
     },
@@ -76,7 +76,7 @@ export const supportFaqs = [
     id: "shipping-cost",
     question: "Do you offer free shipping?",
     answer:
-      "Yes, free pan-India delivery on orders above ₹999. Smaller orders show a flat shipping fee at checkout before you pay.",
+      "Yes. Your cart and checkout show the current free delivery threshold and any shipping charge before you pay.",
   },
   {
     id: "corporate",

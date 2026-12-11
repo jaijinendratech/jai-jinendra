@@ -46,7 +46,7 @@ export default async function CheckoutPage() {
           Checkout
         </h1>
         <p className="mt-2 text-sm text-on-surface-variant">
-          Pan-India delivery · Free shipping on orders above {formatINR(shippingRule.freeAbovePaise / 100)}
+          Pan-India delivery · Free shipping on orders of {formatINR(shippingRule.freeAbovePaise / 100)} or more
         </p>
         <div className="mt-8">
           <CheckoutForm

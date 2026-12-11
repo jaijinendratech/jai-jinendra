@@ -1,7 +1,7 @@
 "use server";
 
 import { FESTIVE_SPECIAL_MAX_PRODUCTS } from "@/lib/catalog/festive";
-import { SHIPPING_MAX_PAISE } from "@/lib/shipping-rule";
+import { MAX_SHIPPING_TIERS, SHIPPING_MAX_PAISE } from "@/lib/shipping-rule";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -2507,15 +2507,9 @@ export async function deleteMediaAssetAction(
   return actionOk("Deleted from the media library");
 }
 
-/** Customer-facing shipping charge: flat fee below a free-shipping threshold (rupees in, paise stored). */
-export async function saveShippingSettingsAction(formData: FormData) {
-  await requireAdmin();
-  if (!isSupabaseConfigured()) {
-    throw new Error("Supabase is required to save shipping settings.");
-  }
-
-  const rupees = (name: string, label: string) => {
-    const raw = String(formData.get(name) ?? "").trim();
+function parseShippingSettingsForm(formData: FormData) {
+  const rupees = (value: FormDataEntryValue | null, label: string) => {
+    const raw = String(value ?? "").trim();
     const n = Number(raw);
     if (raw === "" || !Number.isFinite(n) || n < 0) {
       throw new Error(`${label} must be a number, 0 or more.`);
@@ -2527,21 +2521,55 @@ export async function saveShippingSettingsAction(formData: FormData) {
     return paise;
   };
 
-  const flatPaise = rupees("flatRupees", "Shipping charge");
-  const freeAbovePaise = rupees("freeAboveRupees", "Free shipping threshold");
+  const flatPaise = rupees(formData.get("flatRupees"), "Standard shipping charge");
+  const freeAbovePaise = rupees(formData.get("freeAboveRupees"), "Free shipping threshold");
+  const tierLimits = formData.getAll("tierBelowRupees");
+  const tierCharges = formData.getAll("tierChargeRupees");
+  if (tierLimits.length !== tierCharges.length || tierLimits.length > MAX_SHIPPING_TIERS) {
+    throw new Error(`Enter a subtotal limit and a charge for up to ${MAX_SHIPPING_TIERS} rules.`);
+  }
+
+  const tiers = tierLimits.map((limit, index) => ({
+    belowPaise: rupees(limit, `Rule ${index + 1} subtotal limit`),
+    chargePaise: rupees(tierCharges[index], `Rule ${index + 1} shipping charge`),
+  }));
+  if (tiers.some(({ belowPaise }) => belowPaise <= 0 || belowPaise >= freeAbovePaise)) {
+    throw new Error("Each rule's subtotal limit must be above ₹0 and below the free shipping threshold.");
+  }
+  if (new Set(tiers.map(({ belowPaise }) => belowPaise)).size !== tiers.length) {
+    throw new Error("Enter a different subtotal limit for each shipping rule.");
+  }
+  tiers.sort((a, b) => a.belowPaise - b.belowPaise);
+  return { flatPaise, freeAbovePaise, tiers };
+}
+
+/** Save customer-facing shipping charges in paise. */
+export async function saveShippingSettingsAction(formData: FormData): Promise<AdminActionResult> {
+  await requireAdmin();
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to save shipping settings.");
+  }
+
+  let content: ReturnType<typeof parseShippingSettingsForm>;
+  try {
+    content = parseShippingSettingsForm(formData);
+  } catch (error) {
+    return actionFail(error instanceof Error ? error.message : "Check your shipping settings.");
+  }
 
   const admin = createAdminClient();
   const { error } = await admin.from("content_blocks").upsert(
     {
       page_key: "store",
       section_key: "shipping",
-      content: { flatPaise, freeAbovePaise },
+      content,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "page_key,section_key" },
   );
-  if (error) throw new Error("Could not save shipping settings.");
+  if (error) return actionFail("Could not save shipping settings.");
 
   revalidateAdmin("/admin/settings", "/cart", "/checkout");
   revalidateStorefront("content");
+  return actionOk("Shipping settings saved");
 }

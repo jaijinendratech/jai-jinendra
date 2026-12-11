@@ -10,7 +10,7 @@ export function calculateShippingPaise(
   rule: ShippingRule = DEFAULT_SHIPPING_RULE,
 ): number {
   if (subtotalPaise >= rule.freeAbovePaise) return 0;
-  return rule.flatPaise;
+  return rule.tiers?.find((tier) => subtotalPaise < tier.belowPaise)?.chargePaise ?? rule.flatPaise;
 }
 
 export function calculateOrderTotals(
@@ -21,7 +21,7 @@ export function calculateOrderTotals(
   const safeSubtotal = Math.max(0, subtotalPaise);
   const safeDiscount = Math.min(Math.max(0, discountPaise), safeSubtotal);
   const discountedSubtotal = Math.max(0, subtotalPaise - safeDiscount);
-  // Free-shipping threshold is evaluated on pre-discount subtotal (common retail UX).
+  // Shipping thresholds use the subtotal before discounts.
   const shippingPaise = calculateShippingPaise(subtotalPaise, opts?.shippingRule);
   return {
     subtotalPaise,
