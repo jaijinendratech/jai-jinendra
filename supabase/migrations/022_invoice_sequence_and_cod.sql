@@ -31,10 +31,12 @@ end;
 $$;
 
 revoke all on function public.generate_invoice_number(timestamptz) from public, anon, authenticated;
+grant execute on function public.generate_invoice_number(timestamptz) to service_role;
 
 create or replace function public.assign_invoice_number()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
