@@ -4,6 +4,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { ExperienceSlide } from "@/data/experience-pages";
+import { BannerLinkLayer } from "@/components/home/HeroCarousel";
 import {
   HERO_BANNER_FRAME_CLASS,
   HERO_BANNER_IMAGE_CLASS,
@@ -63,10 +64,11 @@ export function PageHeroCarousel({
               <div
                 key={slide.id}
                 className={`absolute inset-0 transition-opacity duration-700 ease-in-out motion-reduce:transition-none ${
-                  i === index ? "z-10 opacity-100" : "z-0 opacity-0"
+                  i === index ? "z-10 opacity-100" : "pointer-events-none z-0 opacity-0"
                 }`}
                 aria-hidden={i !== index}
               >
+                <BannerLinkLayer slide={slide} active={i === index} />
                 <Image
                   src={slide.src}
                   alt={slide.alt}
@@ -85,7 +87,7 @@ export function PageHeroCarousel({
           })}
 
           {active && (active.eyebrow || active.title || active.subtitle) ? (
-            <div className="absolute inset-y-0 left-0 z-20 flex max-w-xl flex-col justify-end p-4 text-white md:justify-center md:p-10 lg:p-12">
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-20 flex max-w-xl flex-col justify-end p-4 text-white md:justify-center md:p-10 lg:p-12">
               {active.eyebrow ? (
                 <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary-fixed md:text-xs">
                   {active.eyebrow}

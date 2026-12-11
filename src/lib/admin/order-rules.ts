@@ -45,7 +45,7 @@ export function orderStatusChangeError(
     return "This order is cancelled: its stock was returned and any payment refunded, so it cannot be reopened. Ask the customer to place a new order.";
   }
   if (next === "cod_confirmed" && order.payment_method !== "cod") {
-    return "Cash on delivery is no longer offered. Use Confirmed for paid orders.";
+    return "COD confirmed is only for Cash on delivery orders. Use Confirmed for paid online orders.";
   }
   return null;
 }
@@ -68,8 +68,8 @@ export function paymentStatusChangeError(
 }
 
 /**
- * Statuses offered in the admin dropdown for an order. COD is gone, so
- * "COD confirmed" only stays listed for legacy orders already in it.
+ * Statuses offered in the admin dropdown for an order. COD orders start in
+ * "COD confirmed", so it is only listed for orders already in it.
  */
 export function orderStatusOptions(current: string): OrderStatus[] {
   return ORDER_STATUSES.filter(

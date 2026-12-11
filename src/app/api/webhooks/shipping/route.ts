@@ -72,7 +72,7 @@ export async function POST(request: Request) {
 
     let { data: order } = await admin
       .from("orders")
-      .select("id, status, awb_code, shipment_id")
+      .select("id, status, awb_code, shipment_id, payment_method, payment_status")
       .eq("awb_code", awb)
       .maybeSingle();
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (!order && channelOrderId) {
       ({ data: order } = await admin
         .from("orders")
-        .select("id, status, awb_code, shipment_id")
+        .select("id, status, awb_code, shipment_id, payment_method, payment_status")
         .eq("order_number", channelOrderId)
         .maybeSingle());
     }
@@ -101,6 +101,7 @@ export async function POST(request: Request) {
       awb_code?: string;
       tracking_url?: string;
       status?: OrderStatus;
+      payment_status?: "paid";
       updated_at: string;
     } = {
       shipping_status: shippingStatus,
@@ -119,6 +120,15 @@ export async function POST(request: Request) {
     const currentStatus = order.status as OrderStatus;
     if (mapped && shouldAdvanceOrderStatus(currentStatus, mapped)) {
       patch.status = mapped;
+    }
+
+    // Cash on delivery: the courier collected the money on delivery.
+    if (
+      patch.status === "delivered" &&
+      order.payment_method === "cod" &&
+      order.payment_status === "pending"
+    ) {
+      patch.payment_status = "paid";
     }
 
     const { error: updateErr } = await admin

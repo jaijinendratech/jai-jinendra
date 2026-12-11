@@ -103,6 +103,21 @@ describe("summarizeOrders", () => {
   });
 });
 
+describe("cash on delivery in reports", () => {
+  it("counts COD orders as sales until cancelled", () => {
+    const range = parseReportRange({ from: "2026-12-01", to: "2026-12-03" }, NOW);
+    const s = summarizeOrders(
+      [
+        order({ created_at: "2026-12-02T05:00:00Z", payment_method: "cod", payment_status: "pending", status: "cod_confirmed", total_paise: 30000 }),
+        order({ created_at: "2026-12-02T06:00:00Z", payment_method: "cod", payment_status: "pending", status: "cancelled", total_paise: 99900 }),
+      ],
+      range,
+    );
+    expect(s.salesOrders).toBe(1);
+    expect(s.netSalesPaise).toBe(30000);
+  });
+});
+
 describe("buildItemSalesReport", () => {
   const range = parseReportRange({ from: "2026-12-01", to: "2026-12-10" }, NOW);
   const line = (p: Partial<ItemSalesLine>): ItemSalesLine => ({

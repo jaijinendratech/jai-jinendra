@@ -6,9 +6,23 @@ import { saveCarouselSlidesAction } from "@/lib/admin/actions";
 import type { CarouselPageKey } from "@/lib/admin/queries";
 import { AdminIconButton } from "@/components/admin/AdminIconButton";
 import { isNextRedirectError } from "@/lib/admin/is-redirect-error";
+import { bannerLink } from "@/lib/hero-banner";
 import { CarouselEditor } from "./CarouselEditor";
 
-type Slide = { id: string; src: string; alt: string };
+/** Message for the first slide whose link cannot be used, or null. */
+function invalidSlideLink(slidesJson: string): string | null {
+  try {
+    const slides = JSON.parse(slidesJson) as { href?: string }[];
+    const bad = slides.findIndex((s) => s.href?.trim() && !bannerLink(s.href));
+    return bad === -1
+      ? null
+      : `Slide ${bad + 1}: the link must start with "/" (a page on this site) or "https://".`;
+  } catch {
+    return null;
+  }
+}
+
+type Slide = { id: string; src: string; alt: string; href?: string };
 
 const TABS: { key: CarouselPageKey; label: string }[] = [
   { key: "home", label: "Home page carousel" },
@@ -50,6 +64,11 @@ export function CarouselsManager({
           <form
             key={tab.key}
             action={(formData) => {
+              const badLink = invalidSlideLink(String(formData.get("slidesJson") ?? "[]"));
+              if (badLink) {
+                toast.danger(badLink);
+                return;
+              }
               startTransition(async () => {
                 try {
                   await saveCarouselSlidesAction(formData);

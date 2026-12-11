@@ -164,8 +164,9 @@ export function SiteFooter({
           </p>
           <p className="hidden md:block">
             Pure Vegetarian (100% Shuddh). UPI · Visa / Mastercard · NetBanking
+            · Cash on Delivery
           </p>
-          <p className="md:hidden">UPI · Cards · NetBanking</p>
+          <p className="md:hidden">UPI · Cards · NetBanking · COD</p>
         </div>
       </div>
     </footer>

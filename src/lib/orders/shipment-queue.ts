@@ -6,7 +6,12 @@ import {
 } from "@/lib/orders/shipping";
 
 /** Who asked for the shipment; logged so a missing one can be traced. */
-export type ShipmentTrigger = "verify_payment" | "webhook" | "payment" | "admin";
+export type ShipmentTrigger =
+  | "verify_payment"
+  | "webhook"
+  | "payment"
+  | "cod_order"
+  | "admin";
 
 /** Order columns that decide whether a Shiprocket shipment is still owed. */
 export type ShipmentStateRow = {

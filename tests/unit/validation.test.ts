@@ -87,7 +87,7 @@ describe("createOrderBodySchema", () => {
     expect(parsed.paymentMethod).toBe("razorpay");
   });
 
-  it("rejects cash on delivery", () => {
+  it("accepts cash on delivery", () => {
     const result = createOrderBodySchema.safeParse({
       paymentMethod: "cod",
       name: "Asha",
@@ -98,7 +98,7 @@ describe("createOrderBodySchema", () => {
       state: "RJ",
       pincode: "302001",
     });
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 });
 

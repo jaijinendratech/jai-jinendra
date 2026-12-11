@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bannerLink } from "@/lib/hero-banner";
 
 /** Indian mobile: 10 digits, optional +91 */
 export const phoneSchema = z
@@ -25,11 +26,11 @@ export const addressSchema = z.object({
 });
 
 export const createOrderBodySchema = z.object({
-  // Online payment is the only method. Anything else (e.g. a stale tab still
-  // sending "cod") is rejected rather than silently converted.
+  // Online (Razorpay) or cash on delivery. Anything else is rejected rather
+  // than silently converted.
   paymentMethod: z
-    .literal("razorpay", {
-      error: "Online payment is the only available payment method.",
+    .enum(["razorpay", "cod"], {
+      error: "Choose online payment or cash on delivery.",
     })
     .default("razorpay"),
   notes: z.string().trim().max(500).optional(),
@@ -285,6 +286,16 @@ export const heroSlideSchema = z.object({
   id: z.string().min(1).max(80),
   src: z.string().min(1).max(500),
   alt: z.string().max(200).default(""),
+  /** Optional click-through: a site path ("/catalogue/sweets") or an https:// URL. */
+  href: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v) => v || undefined)
+    .refine((v) => v === undefined || bannerLink(v) !== null, {
+      message: 'Banner link must start with "/" (a page on this site) or "https://".',
+    }),
 });
 
 export const achievementMediaSchema = z.object({

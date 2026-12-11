@@ -58,6 +58,7 @@ beforeEach(() => {
   orders = [
     { id: "o1", order_number: "JJ-ABC-123", status: "confirmed", awb_code: null, shipment_id: "s1" },
     { id: "o2", order_number: "JJ-DEF-456", status: "ready_to_ship", awb_code: "AWB2", shipment_id: "s2" },
+    { id: "o3", order_number: "JJ-COD-789", status: "dispatched", awb_code: "AWB3", shipment_id: "s3", payment_method: "cod", payment_status: "pending" },
   ];
 });
 
@@ -102,5 +103,15 @@ describe("POST /api/webhooks/shipping", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ unmatched: true });
     expect(updates).toHaveLength(0);
+  });
+
+  it("marks a cash-on-delivery order paid when it is delivered", async () => {
+    await POST(hook({ awb: "AWB3", current_status: "DELIVERED", current_status_id: 7 }));
+    expect(updates[0]).toMatchObject({ id: "o3", patch: { status: "delivered", payment_status: "paid" } });
+  });
+
+  it("does not touch payment for an online order when it is delivered", async () => {
+    await POST(hook({ awb: "AWB2", current_status: "DELIVERED", current_status_id: 7 }));
+    expect(updates[0].patch).not.toHaveProperty("payment_status");
   });
 });

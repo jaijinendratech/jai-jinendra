@@ -154,7 +154,7 @@ export function OrdersReportPanel({ from, to, today, products }: Props) {
         </div>
       </div>
       <p className="text-xs text-on-surface-variant">
-        Reports and the cards below cover the selected period in India time. Net sales count paid
+        Reports and the cards below cover the selected period in India time. Net sales count paid and cash-on-delivery
         orders that were not cancelled.
       </p>
     </div>

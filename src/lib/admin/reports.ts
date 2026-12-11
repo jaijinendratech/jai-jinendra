@@ -7,8 +7,9 @@ import type { OrderStatus, PaymentStatus } from "@/types/database";
  * Definitions (used by the stat cards and both PDFs):
  * - Orders placed: every order except `pending_payment` (an online attempt
  *   that was never paid is an abandoned checkout, not an order).
- * - Sales orders: paid and not cancelled. Net sales, AOV and items sold use
- *   only these, so refunds and cancellations never inflate revenue.
+ * - Sales orders: paid online, or cash on delivery (cash due on delivery), and
+ *   not cancelled. Net sales, AOV and items sold use only these, so refunds
+ *   and cancellations never inflate revenue.
  */
 
 const IST_OFFSET = "+05:30";
@@ -119,8 +120,14 @@ export type ReportOrder = {
   order_items: ReportOrderItem[];
 };
 
-export function isSalesOrder(o: Pick<ReportOrder, "status" | "payment_status">) {
-  return o.payment_status === "paid" && o.status !== "cancelled";
+export function isSalesOrder(
+  o: Pick<ReportOrder, "status" | "payment_status" | "payment_method">,
+) {
+  if (o.status === "cancelled" || o.status === "pending_payment") return false;
+  return (
+    o.payment_status === "paid" ||
+    (o.payment_method === "cod" && o.payment_status === "pending")
+  );
 }
 
 /** Every order created in the range, oldest first, with its line items. */

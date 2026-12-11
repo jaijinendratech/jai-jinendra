@@ -62,17 +62,17 @@ export function buildOrderSummaryDocument(
       {
         type: "kpis",
         items: [
-          { label: "Net sales", value: rs(summary.netSalesPaise), hint: "Paid, excluding cancelled" },
+          { label: "Net sales", value: rs(summary.netSalesPaise), hint: "Paid + COD, excl. cancelled" },
           { label: "Orders placed", value: num(summary.ordersPlaced), hint: `${num(summary.salesOrders)} paid` },
           { label: "Avg order value", value: rs(summary.avgOrderValuePaise) },
-          { label: "Items sold", value: num(summary.itemsSold), hint: "Units across paid orders" },
+          { label: "Items sold", value: num(summary.itemsSold), hint: "Units in paid + COD orders" },
           { label: "In progress", value: num(summary.inProgress), hint: "Confirmed to dispatched" },
           { label: "Delivered", value: num(summary.delivered) },
           { label: "Cancelled", value: num(summary.cancelled), hint: `${num(summary.refunded)} refunded` },
           { label: "Customers", value: num(summary.uniqueCustomers), hint: `${num(summary.abandoned)} abandoned checkouts` },
         ],
       },
-      { type: "heading", text: "Sales breakdown", note: "Totals of paid orders that were not cancelled." },
+      { type: "heading", text: "Sales breakdown", note: "Totals of paid and cash-on-delivery orders that were not cancelled." },
       {
         type: "table",
         columns: [
@@ -121,7 +121,7 @@ export function buildOrderSummaryDocument(
         columns: [
           { header: "Date", width: 2 },
           { header: "Orders", width: 1.2, align: "right" },
-          { header: "Paid orders", width: 1.4, align: "right" },
+          { header: "Sales orders", width: 1.4, align: "right" },
           { header: "Items sold", width: 1.3, align: "right" },
           { header: "Net sales", width: 2, align: "right" },
         ],
@@ -180,7 +180,7 @@ export function buildOrderSummaryDocument(
       },
       {
         type: "note",
-        text: `Net sales count paid orders that are not cancelled; the register total also includes cancelled and unpaid orders. Abandoned online checkouts (${num(summary.abandoned)}) are excluded. All times are India Standard Time.`,
+        text: `Net sales count paid and cash-on-delivery orders that are not cancelled (COD cash is collected on delivery); the register total also includes cancelled and unpaid orders. Abandoned online checkouts (${num(summary.abandoned)}) are excluded. All times are India Standard Time.`,
       },
     ],
   };
@@ -198,7 +198,7 @@ export function buildItemSalesDocument(
   };
   const footnote = {
     type: "note" as const,
-    text: "Includes paid orders that were not cancelled. Amounts are item values at the price charged, before coupon discounts and shipping. All times are India Standard Time.",
+    text: "Includes paid and cash-on-delivery orders that were not cancelled. Amounts are item values at the price charged, before coupon discounts and shipping. All times are India Standard Time.",
   };
 
   if (!report.product) {

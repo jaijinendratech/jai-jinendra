@@ -56,10 +56,15 @@ export function formatEmailRupees(paise: number) {
   })}`;
 }
 
+function isCod(method: string) {
+  return method.toLowerCase() === "cod";
+}
+
 function paymentLabel(method: string) {
-  return method.toLowerCase() === "razorpay"
-    ? "Paid online (Razorpay)"
-    : method.toUpperCase();
+  const m = method.toLowerCase();
+  if (m === "razorpay") return "Paid online (Razorpay)";
+  if (m === "cod") return "Cash on delivery";
+  return method.toUpperCase();
 }
 
 function totalRow(label: string, value: string, opts: { strong?: boolean; color?: string } = {}) {
@@ -103,7 +108,11 @@ export function buildOrderConfirmationEmail(input: OrderConfirmationEmailInput) 
       input.shippingPaise && input.shippingPaise > 0 ? formatEmailRupees(input.shippingPaise) : "Free",
     ),
     `<tr><td colspan="2" style="padding:6px 0 0;"><div style="border-top:1px solid #eee7e3;font-size:0;line-height:0;">&nbsp;</div></td></tr>`,
-    totalRow("Total paid", formatEmailRupees(input.totalPaise), { strong: true }),
+    totalRow(
+      isCod(input.paymentMethod) ? "To pay on delivery" : "Total paid",
+      formatEmailRupees(input.totalPaise),
+      { strong: true },
+    ),
   ].join("");
 
   const a = input.address;
@@ -153,7 +162,11 @@ export function buildOrderConfirmationEmail(input: OrderConfirmationEmailInput) 
 <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:32px;font-weight:700;color:${BRAND_RED};">Your order is confirmed</h1>
 </td></tr>
 <tr><td style="padding:10px 32px 0;text-align:center;font-size:15px;line-height:24px;color:${BODY};">
-${greeting} thank you for shopping with Jai Jinendra! We have received your payment and our kitchen is preparing your order fresh.
+${greeting} thank you for shopping with Jai Jinendra! ${
+    isCod(input.paymentMethod)
+      ? `Your cash-on-delivery order is confirmed and our kitchen is preparing it fresh. Please keep <strong>${formatEmailRupees(input.totalPaise)}</strong> ready when it arrives.`
+      : "We have received your payment and our kitchen is preparing your order fresh."
+  }
 </td></tr>
 <tr><td align="center" style="padding:20px 32px 4px;">
 <table role="presentation" cellpadding="0" cellspacing="0" style="background:#faf2ee;border:1px dashed #EF6113;border-radius:12px;">
@@ -202,7 +215,7 @@ Heritage Rajasthani namkeens, mithai &amp; gifts<br>
       (i) => `- ${i.name} x ${i.qty}: ${formatEmailRupees(i.qty * i.unitPricePaise)}`,
     ),
     "",
-    `Total paid: ${formatEmailRupees(input.totalPaise)}`,
+    `${isCod(input.paymentMethod) ? "To pay on delivery" : "Total paid"}: ${formatEmailRupees(input.totalPaise)}`,
     "",
     `View your order: ${site}/account/orders`,
     `Track your order: ${site}/track-order`,

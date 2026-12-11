@@ -52,7 +52,7 @@ export const supportFaqs = [
     id: "place-order",
     question: "How do I place an order?",
     answer:
-      "Browse the catalogue or Build Your Combo, add items to cart, and complete checkout with UPI, cards, or net banking. You will receive an order confirmation by email or SMS.",
+      "Browse the catalogue or Build Your Combo, add items to cart, and complete checkout with UPI, cards, net banking, or Cash on Delivery. You will receive an order confirmation by email or SMS.",
   },
   {
     id: "track",
@@ -88,7 +88,7 @@ export const supportFaqs = [
     id: "payment",
     question: "Which payment methods do you accept?",
     answer:
-      "UPI, Visa / Mastercard, and net banking. We do not offer Cash on Delivery. Card and UPI payments are processed by PCI-compliant gateways. We never store full card numbers.",
+      "UPI, Visa / Mastercard, net banking, and Cash on Delivery. Card and UPI payments are processed by PCI-compliant gateways. We never store full card numbers.",
   },
   {
     id: "support-hours",
@@ -118,7 +118,7 @@ export const termsPrivacyContent = {
     {
       id: "pricing",
       title: "Pricing & Payment",
-      body: "Prices are listed in Indian Rupees (INR) and include applicable taxes unless stated otherwise. Payment must clear before dispatch.",
+      body: "Prices are listed in Indian Rupees (INR) and include applicable taxes unless stated otherwise. Online payments must clear before dispatch; Cash on Delivery orders are paid to the courier on delivery.",
     },
     {
       id: "use",

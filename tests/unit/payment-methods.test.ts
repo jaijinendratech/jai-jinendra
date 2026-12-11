@@ -3,8 +3,8 @@ import { calculateOrderTotals } from "@/lib/shipping";
 import { createOrderBodySchema } from "@/lib/validation/schemas";
 
 /**
- * COD and the flat ₹20 prepaid discount are gone for new orders, but legacy
- * rows (payment_method = 'cod', prepaid_discount_paise > 0) must still flow
+ * Cash on delivery is offered again (Dec 2026); the flat ₹20 prepaid discount
+ * stays removed. Legacy rows with prepaid_discount_paise > 0 must still flow
  * through shipping and display unchanged.
  */
 
@@ -18,9 +18,13 @@ const address = {
   pincode: "302001",
 };
 
-describe("new orders: online payment only, no prepaid discount", () => {
-  it.each(["cod", "COD", "cash", null])("rejects paymentMethod %s", (paymentMethod) => {
+describe("new orders: online or cash on delivery, no prepaid discount", () => {
+  it.each(["COD", "cash", null])("rejects paymentMethod %s", (paymentMethod) => {
     expect(createOrderBodySchema.safeParse({ ...address, paymentMethod }).success).toBe(false);
+  });
+
+  it("accepts cash on delivery", () => {
+    expect(createOrderBodySchema.parse({ ...address, paymentMethod: "cod" }).paymentMethod).toBe("cod");
   });
 
   it("accepts razorpay and defaults to it", () => {

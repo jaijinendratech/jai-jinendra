@@ -1,8 +1,10 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  bannerLink,
   HERO_BANNER_FRAME_CLASS,
   HERO_BANNER_IMAGE_CLASS,
 } from "@/lib/hero-banner";
@@ -11,7 +13,35 @@ export type HeroCarouselSlide = {
   id: string;
   src: string;
   alt: string;
+  /** Optional click-through (site path or https URL). */
+  href?: string;
 };
+
+/**
+ * Full-size click target over a slide that has a link. Only the visible slide
+ * is focusable/clickable; the dots and arrows sit above it (z-30).
+ */
+export function BannerLinkLayer({
+  slide,
+  active,
+}: {
+  slide: { href?: string; alt: string };
+  active: boolean;
+}) {
+  const link = bannerLink(slide.href);
+  if (!link) return null;
+  const common = {
+    "aria-label": slide.alt || "Open offer",
+    tabIndex: active ? 0 : -1,
+    className:
+      "absolute inset-0 z-[15] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary",
+  };
+  return link.external ? (
+    <a href={link.href} target="_blank" rel="noopener noreferrer" {...common} />
+  ) : (
+    <Link href={link.href} {...common} />
+  );
+}
 
 export function HeroCarousel({ slides }: { slides: HeroCarouselSlide[] }) {
   const [index, setIndex] = useState(0);
@@ -42,10 +72,11 @@ export function HeroCarousel({ slides }: { slides: HeroCarouselSlide[] }) {
           <div
             key={slide.id}
             className={`absolute inset-0 transition-opacity duration-700 ease-in-out motion-reduce:transition-none ${
-              i === index ? "z-10 opacity-100" : "z-0 opacity-0"
+              i === index ? "z-10 opacity-100" : "pointer-events-none z-0 opacity-0"
             }`}
             aria-hidden={i !== index}
           >
+            <BannerLinkLayer slide={slide} active={i === index} />
             <Image
               src={slide.src}
               alt={slide.alt}

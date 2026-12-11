@@ -1966,7 +1966,7 @@ export async function getHeroCarouselContent(
 ) {
   const block = await readContentBlock(pageKey, "hero_slides", options);
   if (block?.content && Array.isArray(block.content) && block.content.length) {
-    return block.content as { id: string; src: string; alt: string }[];
+    return block.content as { id: string; src: string; alt: string; href?: string }[];
   }
   return staticCarouselFallback(pageKey);
 }

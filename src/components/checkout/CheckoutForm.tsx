@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Modal } from "@heroui/react";
-import { CheckCircle2, X } from "lucide-react";
+import { Banknote, CheckCircle2, CreditCard, X } from "lucide-react";
 import { BrandSpinner } from "@/components/shared/BrandSpinner";
 import { RequiredMark } from "@/components/shared/RequiredMark";
 import { saveCheckoutAddressAction } from "@/lib/account/actions";
@@ -124,6 +124,9 @@ export function CheckoutForm({
 }) {
   const router = useRouter();
   const { cart, loading, refresh } = useCart();
+  const [paymentMethod, setPaymentMethod] = useState<"razorpay" | "cod">(
+    "razorpay",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [couponInput, setCouponInput] = useState("");
@@ -273,7 +276,7 @@ export function CheckoutForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...payload,
-          paymentMethod: "razorpay",
+          paymentMethod,
           couponCode: appliedCoupon?.code ?? undefined,
         }),
       });
@@ -293,6 +296,15 @@ export function CheckoutForm({
           eventId: purchaseEventId(data.order.id),
           mirror: false,
         });
+
+      // Cash on delivery: the order is already confirmed, nothing to pay now.
+      if (paymentMethod === "cod") {
+        trackPurchase();
+        void refresh();
+        setPlaced(true);
+        setSubmitting(false);
+        return;
+      }
 
       if (data.razorpay && window.Razorpay) {
         const orderId: string = data.order.id;
@@ -565,12 +577,46 @@ export function CheckoutForm({
         <section className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-5">
           <h2 className="font-display text-lg font-semibold">Payment method</h2>
           <div className="mt-4 space-y-2">
-            <div className="flex items-center gap-3 rounded-lg border border-outline-variant/30 px-4 py-3">
-              <CheckCircle2 className="h-4 w-4 text-secondary" aria-hidden />
-              <span className="text-sm font-semibold">
-                Pay online (UPI / Card / Netbanking)
-              </span>
-            </div>
+            {(
+              [
+                {
+                  value: "razorpay",
+                  label: "Pay online",
+                  hint: "UPI, cards or netbanking via Razorpay",
+                  Icon: CreditCard,
+                },
+                {
+                  value: "cod",
+                  label: "Cash on delivery",
+                  hint: "Pay when your order arrives",
+                  Icon: Banknote,
+                },
+              ] as const
+            ).map(({ value, label, hint, Icon }) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 transition ${
+                  paymentMethod === value
+                    ? "border-primary bg-primary/5"
+                    : "border-outline-variant/30 hover:border-outline-variant"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethodChoice"
+                  value={value}
+                  checked={paymentMethod === value}
+                  onChange={() => setPaymentMethod(value)}
+                  className="h-4 w-4 accent-primary"
+                  data-testid={`payment-${value}`}
+                />
+                <Icon className="h-5 w-5 shrink-0 text-on-surface-variant" aria-hidden />
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-sm font-semibold">{label}</span>
+                  <span className="text-xs text-on-surface-variant">{hint}</span>
+                </span>
+              </label>
+            ))}
           </div>
         </section>
       </div>
@@ -687,8 +733,10 @@ export function CheckoutForm({
               <BrandSpinner size={18} label="Placing order" />
               Processing…
             </>
+          ) : paymentMethod === "cod" ? (
+            "Place order (Cash on delivery)"
           ) : (
-            "Place order"
+            "Pay & place order"
           )}
         </button>
       </aside>

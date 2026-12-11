@@ -68,7 +68,7 @@ export default async function AdminOrdersPage({
           <KpiCard
             label="Net sales"
             value={formatINR(s.netSalesPaise / 100)}
-            hint={`${s.salesOrders} paid orders`}
+            hint={`${s.salesOrders} paid + COD orders`}
           />
           <KpiCard
             label="Orders placed"
@@ -76,7 +76,7 @@ export default async function AdminOrdersPage({
             hint={`${s.abandoned} abandoned checkouts`}
           />
           <KpiCard label="Avg order value" value={formatINR(s.avgOrderValuePaise / 100)} />
-          <KpiCard label="Items sold" value={String(s.itemsSold)} hint="Units in paid orders" />
+          <KpiCard label="Items sold" value={String(s.itemsSold)} hint="Units in paid + COD orders" />
           <KpiCard label="In progress" value={String(s.inProgress)} hint="Confirmed to dispatched" />
           <KpiCard label="Delivered" value={String(s.delivered)} />
           <KpiCard

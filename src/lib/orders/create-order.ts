@@ -100,7 +100,7 @@ export async function validateCheckout(userId: string, address: AddressInput) {
 export async function createOrder(params: {
   userId: string;
   address: AddressInput;
-  paymentMethod: "razorpay";
+  paymentMethod: "razorpay" | "cod";
   notes?: string;
   couponCode?: string;
   /** Shopper's browser identifiers for the Meta Conversions API Purchase. */
@@ -132,27 +132,31 @@ export async function createOrder(params: {
     shippingRule: await getShippingRule(),
   });
 
+  const isCod = params.paymentMethod === "cod";
+
   // Razorpay cannot charge below its minimum (e.g. a 100% coupon on an order
   // with free shipping). Say so plainly instead of blaming the gateway.
-  if (totals.totalPaise < MIN_ONLINE_PAYMENT_PAISE) {
+  if (!isCod && totals.totalPaise < MIN_ONLINE_PAYMENT_PAISE) {
     throw new Error(
       "This order total is too low to pay online. Please remove the coupon or add more items.",
     );
   }
 
-  // 1. Get the gateway order first. If keys are missing or rejected this
-  //    throws here, before anything is stored.
-  let rzOrder: Awaited<ReturnType<typeof createRazorpayOrder>>;
-  try {
-    rzOrder = await createRazorpayOrder({
-      amountPaise: totals.totalPaise,
-      receipt: generateOrderNumber(),
-      notes: { user_id: params.userId },
-    });
-  } catch (err) {
-    // Missing/invalid keys or gateway errors are not the customer's to fix.
-    console.error("[orders/create] Razorpay order failed", err);
-    throw new Error(RAZORPAY_UNAVAILABLE_MESSAGE);
+  // 1. Online: get the gateway order first. If keys are missing or rejected
+  //    this throws here, before anything is stored. COD has no gateway step.
+  let rzOrder: Awaited<ReturnType<typeof createRazorpayOrder>> | null = null;
+  if (!isCod) {
+    try {
+      rzOrder = await createRazorpayOrder({
+        amountPaise: totals.totalPaise,
+        receipt: generateOrderNumber(),
+        notes: { user_id: params.userId },
+      });
+    } catch (err) {
+      // Missing/invalid keys or gateway errors are not the customer's to fix.
+      console.error("[orders/create] Razorpay order failed", err);
+      throw new Error(RAZORPAY_UNAVAILABLE_MESSAGE);
+    }
   }
 
   // 2. Redeem the coupon (atomic usage check) only once payment can proceed.
@@ -167,7 +171,9 @@ export async function createOrder(params: {
     ...params.address,
   };
 
-  const initialStatus = "pending_payment" as const;
+  // COD is confirmed at once (payment is collected on delivery, so it stays
+  // "pending"); online orders wait for the Razorpay payment.
+  const initialStatus = isCod ? ("cod_confirmed" as const) : ("pending_payment" as const);
   const paymentStatus = "pending" as const;
 
   let order: Database["public"]["Tables"]["orders"]["Row"] | null = null;
@@ -194,7 +200,7 @@ export async function createOrder(params: {
         customer_email: params.address.email,
         customer_phone: params.address.phone,
         notes: params.notes ?? null,
-        razorpay_order_id: rzOrder.id,
+        razorpay_order_id: rzOrder?.id ?? null,
       })
       .select("*")
       .single();
@@ -232,7 +238,55 @@ export async function createOrder(params: {
     throw itemsError;
   }
 
+  if (isCod) {
+    return {
+      order: await confirmCodOrder(order, params.userId, params.meta),
+      razorpay: null,
+    };
+  }
+
   return { order, razorpay: rzOrder };
+}
+
+/**
+ * Finish a cash-on-delivery order: reserve stock (all-or-nothing, payment stays
+ * pending), then the same follow-ups as a paid online order: Shiprocket
+ * shipment (COD amount), cart cleared, Meta Purchase, emails.
+ */
+async function confirmCodOrder(
+  order: Database["public"]["Tables"]["orders"]["Row"],
+  userId: string,
+  meta?: MetaBrowserContext,
+) {
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("reserve_cod_order_stock", {
+    p_order_id: order.id,
+  });
+  if (error) {
+    // Someone bought the last units meanwhile: drop the order, nothing shipped.
+    await admin.from("orders").delete().eq("id", order.id);
+    console.error("[orders/create] COD stock reservation failed", error.message);
+    throw new Error(
+      /insufficient stock/i.test(error.message)
+        ? "Some items just went out of stock. Please review your cart."
+        : "Could not place the order. Please try again.",
+    );
+  }
+  await refreshCatalogIfSoldOut(order.id);
+
+  // Re-read so the invoice number assigned by the database is included.
+  const { data: fresh } = await admin
+    .from("orders")
+    .select("*")
+    .eq("id", order.id)
+    .maybeSingle();
+  const placed = fresh ?? order;
+
+  queueShipment(placed.id, "cod_order");
+  queueMetaPurchase(placed.id, meta);
+  await clearCartForUser(userId);
+  await sendOrderPlacedEmails(placed, "cod");
+  return placed;
 }
 
 /**
@@ -370,44 +424,56 @@ export async function handleRazorpayPaymentSuccess(params: {
     await clearCartForUser(order.user_id);
   }
 
+  if (paid) await sendOrderPlacedEmails(order, "razorpay");
+
+  return confirmed ?? order;
+}
+
+/**
+ * Shop alert + customer confirmation for a placed order (paid online, or COD).
+ * Never throws: failures are logged inside sendEmail and must not fail an order.
+ */
+async function sendOrderPlacedEmails(
+  order: Database["public"]["Tables"]["orders"]["Row"],
+  paymentMethod: "razorpay" | "cod",
+) {
+  const admin = createAdminClient();
   const address = (order.address_snapshot ?? null) as OrderEmailAddress | null;
 
   await sendNewOrderAlertEmail({
     orderNumber: order.order_number,
     totalPaise: order.total_paise,
-    paymentMethod: "razorpay",
+    paymentMethod,
     customerName: address?.name,
     customerPhone: order.customer_phone,
     customerEmail: order.customer_email,
-  }).catch(() => undefined); // logged inside sendEmail
+  }).catch(() => undefined);
 
-  if (order.customer_email && paid) {
-    const { data: items } = await admin
-      .from("order_items")
-      .select("name_snapshot, qty, unit_price_paise")
-      .eq("order_id", order.id);
+  if (!order.customer_email) return;
 
-    await sendOrderConfirmationEmail({
-      to: order.customer_email,
-      orderNumber: order.order_number,
-      customerName: address?.name,
-      items: (items ?? []).map((i) => ({
-        name: i.name_snapshot ?? "Item",
-        qty: i.qty,
-        unitPricePaise: i.unit_price_paise,
-      })),
-      subtotalPaise: order.subtotal_paise,
-      shippingPaise: order.shipping_paise,
-      discountPaise: order.discount_paise,
-      // Orders placed before the ₹20 prepaid discount was removed still carry it.
-      prepaidDiscountPaise: order.prepaid_discount_paise,
-      totalPaise: order.total_paise,
-      paymentMethod: "razorpay",
-      address,
-    }).catch(() => undefined); // logged inside sendEmail; never fail a paid order over email
-  }
+  const { data: items } = await admin
+    .from("order_items")
+    .select("name_snapshot, qty, unit_price_paise")
+    .eq("order_id", order.id);
 
-  return confirmed ?? order;
+  await sendOrderConfirmationEmail({
+    to: order.customer_email,
+    orderNumber: order.order_number,
+    customerName: address?.name,
+    items: (items ?? []).map((i) => ({
+      name: i.name_snapshot ?? "Item",
+      qty: i.qty,
+      unitPricePaise: i.unit_price_paise,
+    })),
+    subtotalPaise: order.subtotal_paise,
+    shippingPaise: order.shipping_paise,
+    discountPaise: order.discount_paise,
+    // Orders placed before the ₹20 prepaid discount was removed still carry it.
+    prepaidDiscountPaise: order.prepaid_discount_paise,
+    totalPaise: order.total_paise,
+    paymentMethod,
+    address,
+  }).catch(() => undefined);
 }
 
 export async function trackOrder(orderNumber: string, phone: string) {

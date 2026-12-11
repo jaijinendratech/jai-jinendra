@@ -8,6 +8,8 @@ export type ExperienceSlide = {
   eyebrow?: string;
   title?: string;
   subtitle?: string;
+  /** Optional click-through (site path or https URL), set in Admin → Carousels. */
+  href?: string;
 };
 
 export type ExperiencePageConfig = {

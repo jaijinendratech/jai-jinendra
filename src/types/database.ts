@@ -1080,6 +1080,10 @@ export type Database = {
         };
         Returns: Database["public"]["Tables"]["orders"]["Row"];
       };
+      reserve_cod_order_stock: {
+        Args: { p_order_id: string };
+        Returns: Database["public"]["Tables"]["orders"]["Row"];
+      };
       admin_cancel_order: {
         Args: { p_order_id: string };
         Returns: undefined;

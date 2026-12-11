@@ -11,7 +11,9 @@ import { AdminIconButton } from "@/components/admin/AdminIconButton";
 import { MediaUploader } from "@/components/admin/MediaUploader";
 import { PageHeroCarousel } from "@/components/shared/PageHeroCarousel";
 
-type Slide = { id: string; src: string; alt: string };
+import { bannerLink } from "@/lib/hero-banner";
+
+type Slide = { id: string; src: string; alt: string; href?: string };
 
 export function CarouselEditor({
   initial,
@@ -89,6 +91,28 @@ export function CarouselEditor({
                 className={fieldClassName()}
               />
             </label>
+            <AdminFieldFull>
+              <label className={labelClassName()}>
+                Link when clicked (optional)
+                <input
+                  value={slide.href ?? ""}
+                  onChange={(e) => update(index, { href: e.target.value })}
+                  placeholder="/catalogue/sweets  or  https://…"
+                  className={fieldClassName()}
+                  inputMode="url"
+                />
+              </label>
+              {slide.href?.trim() && !bannerLink(slide.href) ? (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  Start with &quot;/&quot; for a page on this site (e.g. /catalogue/sweets) or
+                  with &quot;https://&quot; for another website.
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Customers who click this banner go here. Leave empty for no link.
+                </p>
+              )}
+            </AdminFieldFull>
             <AdminFieldFull>
               <MediaUploader
                 key={slide.src}
