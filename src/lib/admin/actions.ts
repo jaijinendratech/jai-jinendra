@@ -2,6 +2,11 @@
 
 import { FESTIVE_SPECIAL_MAX_PRODUCTS } from "@/lib/catalog/festive";
 import { MAX_SHIPPING_TIERS, SHIPPING_MAX_PAISE } from "@/lib/shipping-rule";
+import {
+  parsePrepaidDiscountRule,
+  PREPAID_MAX_PAISE,
+  PREPAID_MAX_PERCENT,
+} from "@/lib/prepaid-discount";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -71,6 +76,15 @@ type StorefrontCacheTag = "products" | "categories" | "content";
  */
 function revalidateStorefront(...tags: StorefrontCacheTag[]) {
   for (const tag of tags) revalidateTag(tag, "max");
+}
+
+/**
+ * Like revalidateStorefront, but the next visit renders fresh instead of
+ * getting one stale copy. Same single regeneration per page, so no extra ISR
+ * cost; use it for site-wide copy (announcement bar) admins check right away.
+ */
+function expireStorefront(...tags: StorefrontCacheTag[]) {
+  for (const tag of tags) revalidateTag(tag, { expire: 0 });
 }
 
 function revalidateCatalog() {
@@ -2027,7 +2041,7 @@ export async function saveHomepageContentAction(formData: FormData) {
   ]);
 
   revalidateAdmin("/admin/content/home", "/");
-  revalidateStorefront("content");
+  expireStorefront("content");
 }
 
 export async function savePromiseContentAction(formData: FormData) {
@@ -2572,4 +2586,63 @@ export async function saveShippingSettingsAction(formData: FormData): Promise<Ad
   revalidateAdmin("/admin/settings", "/cart", "/checkout");
   revalidateStorefront("content");
   return actionOk("Shipping settings saved");
+}
+
+/** Save the discount for paying online (never applies to cash on delivery). */
+export async function savePrepaidDiscountAction(
+  formData: FormData,
+): Promise<AdminActionResult> {
+  await requireAdmin();
+  if (!isSupabaseConfigured()) {
+    return actionFail("Supabase is required to save the prepaid discount.");
+  }
+
+  const enabled = formData.get("enabled") === "on";
+  const type = formData.get("type") === "flat" ? "flat" : "percent";
+  const num = (name: string) => {
+    const raw = String(formData.get(name) ?? "").trim();
+    if (raw === "") return 0;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+  };
+  const value = num("value");
+  const maxRupees = num("maxRupees");
+  const minOrderRupees = num("minOrderRupees");
+  if ([value, maxRupees, minOrderRupees].some(Number.isNaN)) {
+    return actionFail("Enter numbers of 0 or more.");
+  }
+  if (type === "percent" && (value > PREPAID_MAX_PERCENT || !Number.isInteger(value))) {
+    return actionFail(`Percent must be a whole number from 1 to ${PREPAID_MAX_PERCENT}.`);
+  }
+  const valueStored = type === "percent" ? value : Math.round(value * 100);
+  if (type === "flat" && valueStored > PREPAID_MAX_PAISE) {
+    return actionFail(`Flat discount can be at most ₹${PREPAID_MAX_PAISE / 100}.`);
+  }
+  if (enabled && valueStored <= 0) {
+    return actionFail("Enter a discount above 0, or switch it off.");
+  }
+
+  const content = parsePrepaidDiscountRule({
+    enabled,
+    type,
+    value: valueStored,
+    maxPaise: Math.round(maxRupees * 100),
+    minOrderPaise: Math.round(minOrderRupees * 100),
+  });
+
+  const admin = createAdminClient();
+  const { error } = await admin.from("content_blocks").upsert(
+    {
+      page_key: "store",
+      section_key: "prepaid_discount",
+      content,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "page_key,section_key" },
+  );
+  if (error) return actionFail("Could not save the prepaid discount.");
+
+  // Checkout reads this uncached; no storefront page caches it.
+  revalidateAdmin("/admin/settings", "/checkout");
+  return actionOk(enabled ? "Prepaid discount saved" : "Prepaid discount switched off");
 }

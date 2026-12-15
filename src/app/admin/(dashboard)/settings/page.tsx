@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { siteConfig } from "@/data/home";
 import { getShippingRule } from "@/lib/shipping-rule.server";
 import { ShippingSettingsForm } from "./ShippingSettingsForm";
+import { PrepaidDiscountForm } from "./PrepaidDiscountForm";
+import { getPrepaidDiscountRule } from "@/lib/prepaid-discount.server";
 import {
   AdminCard,
   AdminPageHeader,
@@ -15,7 +17,10 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminSettingsPage() {
-  const shippingRule = await getShippingRule();
+  const [shippingRule, prepaidRule] = await Promise.all([
+    getShippingRule(),
+    getPrepaidDiscountRule(),
+  ]);
   // const integrations = getIntegrationStatus();
 
   return (
@@ -103,6 +108,10 @@ export default async function AdminSettingsPage() {
 
       <AdminCard title="Shipping charges">
         <ShippingSettingsForm rule={shippingRule} />
+      </AdminCard>
+
+      <AdminCard title="Prepaid (pay online) discount">
+        <PrepaidDiscountForm rule={prepaidRule} />
       </AdminCard>
     </div>
   );

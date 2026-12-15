@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCartSummary, clearCartForUser } from "@/lib/cart/cart-service";
 import { calculateOrderTotals } from "@/lib/shipping";
 import { getShippingRule } from "@/lib/shipping-rule.server";
+import { getPrepaidDiscountRule } from "@/lib/prepaid-discount.server";
 import {
   redeemCouponForOrder,
   validateCouponCode,
@@ -128,11 +129,16 @@ export async function createOrder(params: {
     couponCode = preview.coupon.code;
   }
 
-  const totals = calculateOrderTotals(cart.subtotalPaise, discountPaise, {
-    shippingRule: await getShippingRule(),
-  });
-
   const isCod = params.paymentMethod === "cod";
+  const [shippingRule, prepaidRule] = await Promise.all([
+    getShippingRule(),
+    isCod ? Promise.resolve(null) : getPrepaidDiscountRule(),
+  ]);
+  const totals = calculateOrderTotals(cart.subtotalPaise, discountPaise, {
+    shippingRule,
+    prepaidRule,
+    paymentMethod: params.paymentMethod,
+  });
 
   // Razorpay cannot charge below its minimum (e.g. a 100% coupon on an order
   // with free shipping). Say so plainly instead of blaming the gateway.
@@ -191,7 +197,7 @@ export async function createOrder(params: {
         payment_status: paymentStatus,
         subtotal_paise: totals.subtotalPaise,
         discount_paise: totals.discountPaise,
-        prepaid_discount_paise: 0,
+        prepaid_discount_paise: totals.prepaidDiscountPaise,
         shipping_paise: totals.shippingPaise,
         total_paise: totals.totalPaise,
         coupon_id: couponId,
@@ -468,7 +474,7 @@ async function sendOrderPlacedEmails(
     subtotalPaise: order.subtotal_paise,
     shippingPaise: order.shipping_paise,
     discountPaise: order.discount_paise,
-    // Orders placed before the ₹20 prepaid discount was removed still carry it.
+    // Admin-set prepaid (pay online) discount, 0 for COD.
     prepaidDiscountPaise: order.prepaid_discount_paise,
     totalPaise: order.total_paise,
     paymentMethod,

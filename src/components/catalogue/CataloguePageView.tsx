@@ -6,7 +6,12 @@ import {
 import { CatalogueSections } from "@/components/catalogue/CatalogueSections";
 import { PuritySealCertification } from "@/components/catalogue/PuritySealCertification";
 import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
-import { bakeryUspBadges, namkeenUspBadges, priceRanges } from "@/data/catalogue";
+import {
+  bakeryUspBadges,
+  gajakUspBadges,
+  namkeenUspBadges,
+  priceRanges,
+} from "@/data/catalogue";
 import type {
   CatalogueSection,
   CatalogueSpecialtyFilter,
@@ -41,7 +46,9 @@ export function CataloguePageView({
       ? bakeryUspBadges
       : activeCategorySlug === "namkeen"
         ? namkeenUspBadges
-        : null;
+        : activeCategorySlug === "gajak"
+          ? gajakUspBadges
+          : null;
 
   const listingProps = {
     products,

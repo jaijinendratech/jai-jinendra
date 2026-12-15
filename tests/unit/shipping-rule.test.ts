@@ -44,10 +44,10 @@ describe("shipping rule", () => {
     expect(calculateShippingPaise(20000, rule)).toBe(DEFAULT_SHIPPING_RULE.flatPaise);
   });
 
-  it("applies only the coupon discount (no prepaid discount)", () => {
+  it("applies only the coupon discount when no prepaid rule is set", () => {
     const t = calculateOrderTotals(50000, 5000);
     expect(t.discountPaise).toBe(5000);
-    expect(t).not.toHaveProperty("prepaidDiscountPaise");
+    expect(t.prepaidDiscountPaise).toBe(0);
     expect(t.totalPaise).toBe(45000 + 7900);
   });
 

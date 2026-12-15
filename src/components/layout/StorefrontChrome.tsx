@@ -1,4 +1,5 @@
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
+import { DeliveryAppButtons } from "@/components/layout/DeliveryAppButtons";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import {
@@ -30,6 +31,7 @@ export async function StorefrontChrome({
       />
       <div className="flex-1">{children}</div>
       <SiteFooter categoryLinks={categoryLinks} />
+      <DeliveryAppButtons />
     </>
   );
 }

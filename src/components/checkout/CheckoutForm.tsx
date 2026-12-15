@@ -11,6 +11,10 @@ import { saveCheckoutAddressAction } from "@/lib/account/actions";
 import { useCart } from "@/lib/cart/use-cart";
 import { formatINR } from "@/lib/format";
 import { calculateOrderTotals } from "@/lib/shipping";
+import {
+  describePrepaidDiscount,
+  type PrepaidDiscountRule,
+} from "@/lib/prepaid-discount";
 import { paiseToRupees, purchaseEventId, type MetaCustomData } from "@/lib/meta/events";
 import { trackMeta } from "@/lib/meta/pixel";
 
@@ -118,9 +122,12 @@ function fieldsFromSaved(a: SavedAddress, email: string): AddressFields {
 export function CheckoutForm({
   savedAddresses = [],
   defaultEmail = "",
+  prepaidRule = null,
 }: {
   savedAddresses?: SavedAddress[];
   defaultEmail?: string;
+  /** Admin-set discount for paying online; null/disabled = none. */
+  prepaidRule?: PrepaidDiscountRule | null;
 }) {
   const router = useRouter();
   const { cart, loading, refresh } = useCart();
@@ -198,10 +205,17 @@ export function CheckoutForm({
       calculateOrderTotals(
         cart.subtotalPaise,
         appliedCoupon?.discountPaise ?? 0,
-        { shippingRule: cart.shippingRule },
+        { shippingRule: cart.shippingRule, prepaidRule, paymentMethod },
       ),
-    [cart.subtotalPaise, cart.shippingRule, appliedCoupon?.discountPaise],
+    [
+      cart.subtotalPaise,
+      cart.shippingRule,
+      appliedCoupon?.discountPaise,
+      prepaidRule,
+      paymentMethod,
+    ],
   );
+  const prepaidOffer = prepaidRule ? describePrepaidDiscount(prepaidRule) : "";
 
   async function applyCoupon() {
     setCouponBusy(true);
@@ -582,7 +596,9 @@ export function CheckoutForm({
                 {
                   value: "razorpay",
                   label: "Pay online",
-                  hint: "UPI, cards or netbanking via Razorpay",
+                  hint: prepaidOffer
+                    ? `UPI, cards or netbanking · ${prepaidOffer}`
+                    : "UPI, cards or netbanking via Razorpay",
                   Icon: CreditCard,
                 },
                 {
@@ -700,6 +716,17 @@ export function CheckoutForm({
               <dt>Discount{appliedCoupon ? ` (${appliedCoupon.code})` : ""}</dt>
               <dd className="price font-semibold">
                 −{formatINR(totals.discountPaise / 100)}
+              </dd>
+            </div>
+          ) : null}
+          {totals.prepaidDiscountPaise > 0 ? (
+            <div
+              className="flex justify-between text-secondary"
+              data-testid="prepaid-discount"
+            >
+              <dt>Prepaid discount</dt>
+              <dd className="price font-semibold">
+                −{formatINR(totals.prepaidDiscountPaise / 100)}
               </dd>
             </div>
           ) : null}

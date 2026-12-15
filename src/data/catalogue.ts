@@ -1,4 +1,14 @@
-import { Droplets, DropletOff, Flame, ShieldCheck, Star, WheatOff } from "lucide-react";
+import {
+  BadgeCheck,
+  Droplets,
+  DropletOff,
+  Flame,
+  Landmark,
+  Package,
+  ShieldCheck,
+  Star,
+  WheatOff,
+} from "lucide-react";
 import { NoOnionGarlicIcon } from "@/components/catalogue/NoOnionGarlicIcon";
 import images from "@/data/image-map.json";
 import type { CategoryUspBadge } from "@/components/catalogue/CategoryUspBadges";
@@ -158,6 +168,37 @@ export const namkeenUspBadges: CategoryUspBadge[] = [
     icon: ShieldCheck,
     medallionLabel: "100% Pure",
     description: "Fresh batch preparation with rock salt & pristine natural spices.",
+  },
+];
+
+export const gajakUspBadges: CategoryUspBadge[] = [
+  {
+    id: "single-piece-pack",
+    label: "Single Piece Packaging",
+    icon: Package,
+    medallionLabel: "Stays Crisp",
+    description: "Every piece is packed individually, so it keeps its crispness for a long time.",
+  },
+  {
+    id: "top-quality",
+    label: "Top Quality Ingredients Only",
+    icon: Star,
+    medallionLabel: "Pure Desi Ghee",
+    description: "Made with pure desi ghee and premium ingredients.",
+  },
+  {
+    id: "highly-rated",
+    label: "Highly Rated on Swiggy & Zomato",
+    icon: BadgeCheck,
+    medallionLabel: "Loved Online",
+    description: "Highly rated by customers on Swiggy and Zomato.",
+  },
+  {
+    id: "rajasthani",
+    label: "Authentic Rajasthani Taste",
+    icon: Landmark,
+    medallionLabel: "Since 1984",
+    description: "Authentic Rajasthani taste and quality in every bite.",
   },
 ];
 

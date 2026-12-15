@@ -174,17 +174,14 @@ export default async function HomePage() {
       const sample = allProducts.find(
         (product) => productCategorySlug(product) === category.slug,
       );
-      // Bakery tile uses a cleaner, circle-friendly product photo (display-only).
-      const isBakeryTile = category.slug === "bakery";
+      // Admin-set category image first (Admin → Categories), then a product photo.
       return {
         id: category.id,
         title: category.title,
         href: category.href,
-        image: isBakeryTile
-          ? "https://rsqktcygdsjfullapjrq.supabase.co/storage/v1/object/public/media/products/1790591091756-2i6qfvmo04e.webp"
-          : category.image || sample?.image || PRODUCT_PLACEHOLDER_IMAGE,
-        imageAlt: isBakeryTile
-          ? "Bakery, Almond Biscotti"
+        image: category.image || sample?.image || PRODUCT_PLACEHOLDER_IMAGE,
+        imageAlt: category.image
+          ? category.title
           : sample?.imageAlt || category.title,
         specialAttention: category.featured || specialKeys.has(category.slug),
       };
