@@ -2,7 +2,7 @@
 
 import { adjustInventoryAction } from "@/lib/admin/actions";
 import { fieldClassName } from "@/components/admin/ui";
-import { AdminIconButton } from "@/components/admin/AdminIconButton";
+import { AdminFormSubmitButton } from "@/components/admin/AdminIconButton";
 
 export function InventoryAdjustForm({ variantId }: { variantId: string }) {
   return (
@@ -20,12 +20,11 @@ export function InventoryAdjustForm({ variantId }: { variantId: string }) {
         className={`${fieldClassName()} mt-0! w-24`}
         aria-label="Stock delta"
       />
-      <AdminIconButton
-        type="submit"
+      <AdminFormSubmitButton
         label="Apply"
+        pendingLabel="Applying…"
         icon="check"
         variant="primary"
-        showLabel
       />
     </form>
   );

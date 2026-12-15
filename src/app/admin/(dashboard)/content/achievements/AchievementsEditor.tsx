@@ -238,7 +238,7 @@ function HomepageMediaForm({ initial }: { initial: AchievementMedia }) {
             icon="save"
             variant="primary"
             showLabel
-            disabled={pending}
+            loading={pending}
           />
         </div>
       </AdminCard>
@@ -434,7 +434,7 @@ function AchievementPageForm({ initial }: { initial: AchievementPageContent }) {
             icon="save"
             variant="primary"
             showLabel
-            disabled={pending}
+            loading={pending}
           />
         </div>
       </AdminCard>

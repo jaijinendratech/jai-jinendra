@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { GoogleAnalytics } from "@/components/analytics/GoogleAnalytics";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
@@ -10,20 +10,28 @@ import { siteConfig } from "@/data/home";
 import { getSiteUrl } from "@/lib/env";
 import "./globals.css";
 
-const playfair = Playfair_Display({
+/*
+ * Self-hosted (latin, variable weight) instead of next/font/google: Google now
+ * serves font URLs with "&" in them to Next's fetcher, which Turbopack fails
+ * to resolve ("next/font/google queries have exactly one entry"), breaking
+ * dev and builds. Local files also mean builds never depend on Google.
+ */
+const playfair = localFont({
+  src: "./fonts/playfair-display-latin-var.woff2",
   variable: "--font-playfair",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: "500 800",
   display: "swap",
   // Admin shell does not use display headings, avoid unused preload warnings.
   preload: false,
+  fallback: ["Georgia", "Times New Roman", "serif"],
 });
 
-const jakarta = Plus_Jakarta_Sans({
+const jakarta = localFont({
+  src: "./fonts/plus-jakarta-sans-latin-var.woff2",
   variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: "300 700",
   display: "swap",
+  fallback: ["system-ui", "Segoe UI", "Arial", "sans-serif"],
 });
 
 const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();

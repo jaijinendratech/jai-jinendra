@@ -103,7 +103,7 @@ export function CarouselsManager({
               icon="save"
               variant="primary"
               showLabel
-              disabled={pending}
+              loading={pending}
             />
           </form>
         ) : null,

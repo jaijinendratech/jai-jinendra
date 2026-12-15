@@ -7,7 +7,7 @@ import {
 import { parseFestiveSpecial } from "@/lib/catalog/festive";
 import { siteConfig, celebrationBanner } from "@/data/home";
 import { thaliBuilderMeta } from "@/data/thali-builder";
-import { AdminPageHeader, NoticeBanner } from "@/components/admin/ui";
+import { NoticeBanner } from "@/components/admin/ui";
 import { HomepageContentEditor } from "./HomepageContentEditor";
 
 export const metadata: Metadata = {
@@ -52,11 +52,7 @@ export default async function AdminHomeContentPage({
       ?.discountPercent ?? thaliBuilderMeta.defaultDiscountPercent;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <AdminPageHeader
-        title="Homepage content"
-        description="Tune the welcome, announcements and celebration moments."
-      />
+    <div className="mx-auto max-w-7xl space-y-6">
       <NoticeBanner notice={notice} />
 
       <HomepageContentEditor

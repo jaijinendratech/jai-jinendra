@@ -169,7 +169,7 @@ export function TestimonialsEditor({
             icon="save"
             variant="primary"
             showLabel
-            disabled={pending}
+            loading={pending}
           />
         </div>
       </AdminCard>

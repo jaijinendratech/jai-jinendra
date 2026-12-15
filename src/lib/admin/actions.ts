@@ -1991,7 +1991,7 @@ export async function saveHomepageContentAction(formData: FormData) {
   const festiveHref = festiveField("festiveButtonHref");
 
   const admin = createAdminClient();
-  await Promise.all([
+  const results = await Promise.all([
     admin.from("content_blocks").upsert(
       {
         page_key: "home",
@@ -2039,6 +2039,10 @@ export async function saveHomepageContentAction(formData: FormData) {
       { onConflict: "page_key,section_key" },
     ),
   ]);
+  // Surface failures: the editor shows this message instead of "saved".
+  if (results.some((r) => r.error)) {
+    throw new Error("Could not save homepage content. Please try again.");
+  }
 
   revalidateAdmin("/admin/content/home", "/");
   expireStorefront("content");

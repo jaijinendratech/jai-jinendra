@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 import { AdminIconTooltip } from "@/components/admin/AdminIconTooltip";
@@ -24,6 +25,8 @@ type SharedProps = {
   disabled?: boolean;
   /** When true, renders a compact icon + text button (for primary Add/Save CTAs). */
   showLabel?: boolean;
+  /** Shows a spinner in place of the icon and disables the button. */
+  loading?: boolean;
 };
 
 export function AdminIconButton(
@@ -42,6 +45,7 @@ export function AdminIconButton(
     className,
     disabled,
     showLabel = false,
+    loading = false,
   } = props;
 
   const buttonClass = cn(
@@ -63,11 +67,16 @@ export function AdminIconButton(
       <button
         type={props.type ?? "button"}
         onClick={props.onClick}
-        disabled={disabled}
-        className={buttonClass}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        className={cn(buttonClass, loading && "cursor-wait")}
         aria-label={label}
       >
-        <AdminIcon name={icon} />
+        {loading ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        ) : (
+          <AdminIcon name={icon} />
+        )}
         {showLabel ? <span>{label}</span> : null}
       </button>
     );
@@ -100,7 +109,8 @@ export function AdminFormSubmitButton({
       icon={icon}
       variant={variant}
       showLabel
-      disabled={disabled || pending}
+      disabled={disabled}
+      loading={pending}
       className={className}
     />
   );
