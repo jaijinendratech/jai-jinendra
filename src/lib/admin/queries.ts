@@ -36,6 +36,7 @@ import type {
   PaymentStatus,
 } from "@/types/database";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "@/lib/admin/status";
+import { codFeePaiseOf } from "@/lib/shipping";
 import { ADMIN_TABLE_PAGE_SIZE } from "@/lib/admin/pagination";
 
 export type CarouselPageKey =
@@ -788,6 +789,7 @@ export async function getAdminOrderById(idOrNumber: string) {
       prepaidDiscount: 0,
       couponCode: null as string | null,
       shipping: 0,
+      codFee: 0,
       status: mockStatusToOrder(order.status),
       paymentStatus: order.status === "pending" ? "pending" : "paid",
       paymentMethod: "razorpay" as const,
@@ -834,6 +836,7 @@ export async function getAdminOrderById(idOrNumber: string) {
     subtotal_paise: number;
     discount_paise: number;
     prepaid_discount_paise: number;
+    cod_fee_paise?: number | null;
     coupon_code: string | null;
     shipping_paise: number;
     status: OrderStatus;
@@ -903,6 +906,7 @@ export async function getAdminOrderById(idOrNumber: string) {
     prepaidDiscount: (row.prepaid_discount_paise ?? 0) / 100,
     couponCode: row.coupon_code ?? null,
     shipping: row.shipping_paise / 100,
+    codFee: codFeePaiseOf(row) / 100,
     status: row.status,
     paymentStatus: row.payment_status,
     paymentMethod: row.payment_method,

@@ -64,7 +64,7 @@ function copyFor(name: string, categorySlug: string | null): Copy {
       return {
         tagline: "Fresh Batch Daily",
         description: `Crisp ${title} — thin potato strands tossed in house-ground spices and fried for lasting crunch.${packLine}`,
-        long_description: `<p><strong>${title}</strong> is fried in small batches with carefully balanced spices for that classic Rajasthani chatpata bite. Nitrogen-sealed immediately so every handful stays crisp from our kadhai to your doorstep.</p>`,
+        long_description: `<p><strong>${title}</strong> is fried in small batches with carefully balanced spices for that classic Rajasthani chatpata bite. Sealed airtight immediately so every handful stays crisp from our kadhai to your doorstep.</p>`,
       };
     if (n.includes("sev") && !n.includes("doodh"))
       return {
@@ -82,7 +82,7 @@ function copyFor(name: string, categorySlug: string | null): Copy {
       return {
         tagline: "Ready to Reheat",
         description: `Golden ${title} — flaky shells with savoury filling, kitchen-fresh and ready for your thali.${packLine}`,
-        long_description: `<p>Hand-shaped <strong>${title}</strong> with multilayer pastry and a carefully spiced filling. Reheat gently for that just-fried aroma — Jain-friendly kitchen standards, nitrogen-packed for transit.</p>`,
+        long_description: `<p>Hand-shaped <strong>${title}</strong> with multilayer pastry and a carefully spiced filling. Reheat gently for that just-fried aroma — Jain-friendly kitchen standards, packed airtight for transit.</p>`,
       };
     if (n.includes("gajak") || n.includes("chikki") || n.includes("revdi"))
       return {
@@ -106,7 +106,7 @@ function copyFor(name: string, categorySlug: string | null): Copy {
       return {
         tagline: "Tea-Time Bites",
         description: `Light ${title} — flaky, golden, and made for evening chai rituals.${packLine}`,
-        long_description: `<p>Crisp <strong>${title}</strong> from our bakery line: airy layers, clean flavour, and lasting freshness when nitrogen-sealed. Pair with chai for the classic Jai Jinendra tea-time moment.</p>`,
+        long_description: `<p>Crisp <strong>${title}</strong> from our bakery line: airy layers, clean flavour, and lasting freshness when sealed airtight. Pair with chai for the classic Jai Jinendra tea-time moment.</p>`,
       };
     if (n.includes("cake") || n.includes("brownie") || n.includes("muffin") || n.includes("cream roll"))
       return {
@@ -140,7 +140,7 @@ function copyFor(name: string, categorySlug: string | null): Copy {
   const defaults: Record<string, Copy> = {
     namkeen: {
       tagline: "Freshly Fried",
-      description: `Authentic ${title} from our Rajasthani namkeen kitchen — crisp, aromatic, and nitrogen-sealed.${packLine}`,
+      description: `Authentic ${title} from our Rajasthani namkeen kitchen — crisp, aromatic, and sealed airtight.${packLine}`,
       long_description: `<p><strong>${title}</strong> is prepared with traditional spices and careful frying technique for lasting crunch. A staple for chai time, road trips, and festive snack trays — dispatched pan-India.</p>`,
       seo_title: `${title} | Jai Jinendra Namkeens`,
       seo_description: `Buy ${title} online from Jai Jinendra — authentic Rajasthani namkeen, freshly packed and delivered pan-India.`,
@@ -231,7 +231,7 @@ function copyFor(name: string, categorySlug: string | null): Copy {
 const CATEGORY_COPY: Record<string, { title?: string; subtitle: string }> = {
   namkeen: {
     subtitle:
-      "Sev, bhujia, mixtures & timepass crunch — freshly fried and nitrogen-sealed for pan-India crispness.",
+      "Sev, bhujia, mixtures & timepass crunch — freshly fried and sealed airtight for pan-India crispness.",
   },
   namkeens: {
     subtitle:

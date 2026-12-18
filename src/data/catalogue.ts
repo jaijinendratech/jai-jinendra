@@ -58,9 +58,9 @@ export const catalogueMeta = {
   eyebrow: "100% Shuddh Shakahari • Generational Artisanal Kitchens",
   mobileEyebrow: "100% Pure Veg · Fresh Daily",
   description:
-    "Over 60+ authentic recipes handcrafted daily in pure desi ghee, cold-pressed oils, and freshly ground spices. Vacuum nitrogen-sealed immediately upon batch frying for guaranteed pan-India doorstep crispness.",
+    "Over 60+ authentic recipes handcrafted daily in pure desi ghee, cold-pressed oils, and freshly ground spices. Packed airtight immediately after batch frying for guaranteed pan-India doorstep crispness.",
   mobileDescription:
-    "60+ recipes in pure ghee & cold-pressed oils, nitrogen-sealed for pan-India crispness.",
+    "60+ recipes in pure ghee & cold-pressed oils, packed airtight for pan-India crispness.",
   totalCount: 64,
   freshnessNote: "Fresh Batches Packaged 3 Hours Ago",
   freshnessNoteMobile: "Packed fresh today",
@@ -94,10 +94,10 @@ export const catalogueMeta = {
       mobileBody: "Slow-simmered in bilona cow ghee.",
     },
     {
-      id: "nitrogen",
-      title: "Nitrogen Fresh Seal",
-      body: "Every pouch is flushed within minutes of frying to lock in kitchen-fresh crunch.",
-      mobileBody: "Flushed minutes after frying.",
+      id: "airtight",
+      title: "Airtight Fresh Pack",
+      body: "Every pouch is sealed airtight within minutes of frying to lock in kitchen-fresh crunch.",
+      mobileBody: "Sealed minutes after frying.",
     },
     {
       id: "dispatch",
@@ -177,7 +177,7 @@ export const gajakUspBadges: CategoryUspBadge[] = [
     label: "Single Piece Packaging",
     icon: Package,
     medallionLabel: "Stays Crisp",
-    description: "Every piece is packed individually, so it keeps its crispness for a long time.",
+    description: "Some special varieties are packed individually so it keeps its crispness for long time.",
   },
   {
     id: "top-quality",
@@ -199,6 +199,13 @@ export const gajakUspBadges: CategoryUspBadge[] = [
     icon: Landmark,
     medallionLabel: "Since 1984",
     description: "Authentic Rajasthani taste and quality in every bite.",
+  },
+  {
+    id: "morena-karigars",
+    label: "Experienced Morena Karigars",
+    icon: Landmark,
+    medallionLabel: "Master Karigars",
+    description: "Melt-in-mouth gajak, shaped by seasoned Morena karigars",
   },
 ];
 
@@ -270,7 +277,7 @@ export const catalogueProducts: MockCatalogProduct[] = [
     spiceNote: "medium",
     dietary: ["pure-veg", "no-palm", "jain"],
     ingredients: ["Cashews", "Raisins", "Gram flour sev", "Melon seeds", "Cold-pressed oil"],
-    shelfLife: "90 days nitrogen sealed",
+    shelfLife: "90 days airtight sealed",
     origin: "Rajasthan",
     variants: [
       { id: "400g", label: "400g", price: 299 },
@@ -284,7 +291,7 @@ export const catalogueProducts: MockCatalogProduct[] = [
     description:
       "Pounded Laung (cloves) and compound Hing from Hathras create our signature tingling crunch.",
     longDescription:
-      "A classic Ratlami recipe pounded with clove, black pepper, and Hathras hing. Fine sev and bhujia strands are fried fresh and nitrogen-sealed for pan-India crispness.",
+      "A classic Ratlami recipe pounded with clove, black pepper, and Hathras hing. Fine sev and bhujia strands are fried fresh and packed airtight for pan-India crispness.",
     image: images.prod3,
     imageAlt: "Ratlami Sev and Hing Bhujia poured into a brass bowl",
     price: 195,
@@ -297,7 +304,7 @@ export const catalogueProducts: MockCatalogProduct[] = [
     spiceNote: "teekha",
     dietary: ["pure-veg", "no-palm", "jain"],
     ingredients: ["Gram flour", "Hathras hing", "Cloves", "Black pepper", "Cold-pressed oil"],
-    shelfLife: "90 days nitrogen sealed",
+    shelfLife: "90 days airtight sealed",
     origin: "Ratlam tradition",
     variants: [
       { id: "250g", label: "250g", price: 195 },
@@ -433,7 +440,7 @@ export const catalogueProducts: MockCatalogProduct[] = [
     spiceNote: "medium",
     dietary: ["pure-veg", "no-palm", "jain"],
     ingredients: ["Moth dal flour", "Black pepper", "Cardamom", "Cold-pressed oil"],
-    shelfLife: "90 days nitrogen sealed",
+    shelfLife: "90 days airtight sealed",
     origin: "Bikaner tradition",
     variants: [
       { id: "400g", label: "400g", price: 180 },

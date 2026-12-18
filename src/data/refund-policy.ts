@@ -5,7 +5,7 @@ export const refundReturnPolicyContent = {
   description:
     "Returns, replacements, and refunds for Jai Jinendra namkeens, mithai, bakery, and festive hampers. We ship perishable vegetarian foods pan-India.",
   intro:
-    "We pack every order fresh from our Kota kitchen with nitrogen sealing and food-grade packaging. Because sweets, namkeens, and bakery items are perishable, our policy balances food safety with fair resolution when something goes wrong in transit or at delivery.",
+    "We pack every order fresh from our Kota kitchen with airtight sealing and food-grade packaging. Because sweets, namkeens, and bakery items are perishable, our policy balances food safety with fair resolution when something goes wrong in transit or at delivery.",
   updatedLabel: "Last updated: October 2026",
   sections: [
     {

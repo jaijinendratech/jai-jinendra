@@ -10,7 +10,7 @@ import { RequiredMark } from "@/components/shared/RequiredMark";
 import { saveCheckoutAddressAction } from "@/lib/account/actions";
 import { useCart } from "@/lib/cart/use-cart";
 import { formatINR } from "@/lib/format";
-import { calculateOrderTotals } from "@/lib/shipping";
+import { calculateOrderTotals, COD_FEE_PAISE } from "@/lib/shipping";
 import {
   describePrepaidDiscount,
   type PrepaidDiscountRule,
@@ -604,7 +604,7 @@ export function CheckoutForm({
                 {
                   value: "cod",
                   label: "Cash on delivery",
-                  hint: "Pay when your order arrives",
+                  hint: `Pay when your order arrives · +${formatINR(COD_FEE_PAISE / 100)} COD fee`,
                   Icon: Banknote,
                 },
               ] as const
@@ -738,6 +738,14 @@ export function CheckoutForm({
                 : formatINR(totals.shippingPaise / 100)}
             </dd>
           </div>
+          {totals.codFeePaise > 0 ? (
+            <div className="flex justify-between" data-testid="cod-fee">
+              <dt>COD handling fee</dt>
+              <dd className="price font-semibold">
+                {formatINR(totals.codFeePaise / 100)}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex justify-between text-base font-bold">
             <dt>Total</dt>
             <dd className="price">{formatINR(totals.totalPaise / 100)}</dd>

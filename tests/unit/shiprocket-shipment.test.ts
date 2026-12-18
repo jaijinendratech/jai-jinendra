@@ -325,12 +325,38 @@ describe("createShiprocketShipment", () => {
       throw new Error(`unexpected ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("SHIPROCKET_AUTO_ASSIGN_COURIER", "true");
     const { createShiprocketShipment } = await load();
 
     const result = await createShiprocketShipment(params);
     expect(logins).toBe(2);
     expect(creates).toBe(2);
     expect(result).toMatchObject({ shipmentId: "50", awbCode: "AWB50" });
+  });
+
+  it("pushes the order to Shiprocket without assigning a courier by default", async () => {
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      urls.push(url);
+      if (url.endsWith("/auth/login")) return json({ token: "t1" });
+      if (url.includes("/orders?search=")) return json({ data: [] });
+      if (url.includes("/settings/company/pickup")) return json({ data: { shipping_address: [] } });
+      if (url.endsWith("/orders/create/adhoc")) return json({ order_id: 5, shipment_id: 50 });
+      throw new Error(`unexpected ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { createShiprocketShipment } = await load();
+
+    const result = await createShiprocketShipment(params);
+    expect(urls.some((u) => u.endsWith("/orders/create/adhoc"))).toBe(true);
+    expect(urls.some((u) => u.includes("assign/awb"))).toBe(false);
+    expect(result).toMatchObject({
+      shipmentId: "50",
+      awbCode: null,
+      courierName: null,
+      trackingUrl: null,
+      shippingStatus: "created",
+    });
   });
 
   it("rejects a bad address before calling Shiprocket", async () => {

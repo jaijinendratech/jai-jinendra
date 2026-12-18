@@ -341,6 +341,8 @@ export async function createShiprocketShipment(params: {
   prepaidDiscountRupees?: number;
   /** Shipping charged to the customer, so the COD amount matches the order total. */
   shippingChargesRupees?: number;
+  /** Flat COD handling fee in rupees, sent as Shiprocket `transaction_charges` so the COD amount matches the order total. */
+  codFeeRupees?: number;
   address: ShiprocketAddress;
   items: ShiprocketOrderItem[];
   /** Optional package defaults (cm / kg). */
@@ -414,6 +416,7 @@ async function createShipmentWithToken(
   const couponDiscount = Math.max(0, params.couponDiscountRupees ?? 0);
   const prepaidDiscount = Math.max(0, params.prepaidDiscountRupees ?? 0);
   const totalDiscount = Math.round(couponDiscount + prepaidDiscount);
+  const codFee = Math.max(0, Math.round(params.codFeeRupees ?? 0));
 
   const payload = {
     order_id: channelOrderId,
@@ -440,6 +443,10 @@ async function createShipmentWithToken(
     sub_total: Math.max(1, Math.round(params.subtotalRupees)),
     shipping_charges: Math.max(0, Math.round(params.shippingChargesRupees ?? 0)),
     ...(totalDiscount > 0 ? { total_discount: totalDiscount } : {}),
+    // COD handling fee, only ever on COD shipments.
+    ...(params.paymentMethod === "cod" && codFee > 0
+      ? { transaction_charges: codFee }
+      : {}),
     length: params.lengthCm ?? 20,
     breadth: params.breadthCm ?? 15,
     height: params.heightCm ?? 10,
@@ -479,7 +486,16 @@ type ShipmentCore = {
   raw: unknown;
 };
 
-/** Best-effort AWB assignment, then the shape stored on the order. */
+/**
+ * Whether the app may pick a courier / generate the AWB itself. Off unless
+ * SHIPROCKET_AUTO_ASSIGN_COURIER=true: the team then chooses the courier
+ * partner by hand in Shiprocket, and the AWB syncs back through the webhook.
+ */
+export function isAutoAssignCourierEnabled(): boolean {
+  return process.env.SHIPROCKET_AUTO_ASSIGN_COURIER?.trim().toLowerCase() === "true";
+}
+
+/** Optional AWB assignment (see isAutoAssignCourierEnabled), then the shape stored on the order. */
 async function finishShipment(
   token: string,
   core: ShipmentCore,
@@ -488,7 +504,7 @@ async function finishShipment(
   let awbCode = core.awbCode;
   let courierName = core.courierName;
 
-  if (!awbCode) {
+  if (!awbCode && isAutoAssignCourierEnabled()) {
     // Non-fatal here: the order exists, admin can retry via "Ready to ship".
     try {
       const assigned = await assignAwb(core.shipmentId, token);

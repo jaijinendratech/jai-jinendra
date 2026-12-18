@@ -18,7 +18,7 @@ export const siteConfig = {
   legalName: "Jai Jinendra Sweets & Namkeens",
   tagline: "Artisanal Savouries & Royal Sweets",
   description:
-    "Authentic Rajasthani namkeens, mithai, and festive hampers, freshly fried, nitrogen-sealed, and delivered pan-India. 100% shuddh vegetarian since 1984, Aerodrome Circle, Kota.",
+    "Authentic Rajasthani namkeens, mithai, and festive hampers, freshly fried, sealed airtight, and delivered pan-India. 100% shuddh vegetarian since 1984, Aerodrome Circle, Kota.",
   url: "https://www.jaijinendrasweets.com",
   phone: "+91 98288 02188",
   email: "jainamfoods.kota@gmail.com",
@@ -31,9 +31,9 @@ export const siteConfig = {
       "https://www.instagram.com/jaijinendrasweets?srtk=MnBtdDVoZDIwNWow&utm_source=qr",
   },
   announcement:
-    "FREE PAN-INDIA DELIVERY ON ORDERS ABOVE ₹999 • Freshly Handcrafted & Nitrogen Packed • 100% Shuddh Shakahari (Pure Vegetarian)",
+    "FREE PAN-INDIA DELIVERY ON ORDERS ABOVE ₹999 • Freshly Handcrafted & Packed Airtight • 100% Shuddh Shakahari (Pure Vegetarian)",
   announcementMobile:
-    "Free delivery above ₹999 · Fresh & nitrogen-packed · 100% Pure Veg",
+    "Free delivery above ₹999 · Fresh & airtight-packed · 100% Pure Veg",
   announcementColor: "#EF6113",
   logo: {
     src: "/brand/logo-namkeens.png",
@@ -373,7 +373,7 @@ export const purityPillars: PurityPillar[] = [
     id: "seal",
     title: "90-Day Hermetic Seal",
     subtitle: "Zero Preservatives",
-    detail: "Nitrogen Flushed • 0% Moisture • Doorstep Crisp",
+    detail: "Airtight Sealed • 0% Moisture • Doorstep Crisp",
     badge: "Pan-India Freshness",
     icon: "lock",
   },
@@ -390,9 +390,9 @@ export const testimonials: Testimonial[] = [
   {
     id: "ananya",
     quote:
-      "Finding authentic Ratlami Sev that has that genuine kick of clove and pure hing in Bengaluru was impossible until I ordered from Jai Jinendra. The nitrogen sealing keeps it crunchier than local stores.",
+      "Finding authentic Ratlami Sev that has that genuine kick of clove and pure hing in Bengaluru was impossible until I ordered from Jai Jinendra. The airtight packing keeps it crunchier than local stores.",
     mobileQuote:
-      "Authentic Ratlami Sev with real hing kick, nitrogen seal keeps it crunchier than local stores.",
+      "Authentic Ratlami Sev with real hing kick, airtight packing keeps it crunchier than local stores.",
     name: "Ananya Kulkarni",
     location: "Bengaluru, Karnataka",
     rating: 5,
@@ -496,9 +496,9 @@ export const newsletter = {
 } as const;
 
 export const footerBrand = {
-  body: "Authentic generational craftsmanship from Rajasthan, bringing pure desi ghee sweets, hand-pounded spices, and nitrogen-sealed namkeens directly to discerning homes across India.",
+  body: "Authentic generational craftsmanship from Rajasthan, bringing pure desi ghee sweets, hand-pounded spices, and airtight-packed namkeens directly to discerning homes across India.",
   mobileBody:
-    "Rajasthani namkeens & mithai, pure ghee, nitrogen-sealed, pan-India.",
+    "Rajasthani namkeens & mithai, pure ghee, airtight-packed, pan-India.",
 } as const;
 
 export const footerColumns: FooterColumn[] = [

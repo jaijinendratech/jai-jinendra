@@ -121,8 +121,8 @@ export const comboBuilderDefaultQty: Record<string, number> = {
 
 export const comboTrustPillars = [
   {
-    id: "nitrogen",
-    title: "Nitrogen Sealed Freshness",
+    id: "airtight",
+    title: "Airtight Sealed Freshness",
     body: "Locks in crunch and aromatic vapors without artificial preservatives.",
     icon: "air" as const,
   },

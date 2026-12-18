@@ -174,7 +174,7 @@ export const combosPage: ExperiencePageConfig = {
     },
     {
       title: "Gift-Ready Finish",
-      body: "Combos ship in nitrogen-sealed pouches nested inside an embossed presentation tray.",
+      body: "Combos ship in airtight-sealed pouches nested inside an embossed presentation tray.",
     },
   ],
   slides: [

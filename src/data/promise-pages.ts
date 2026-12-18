@@ -15,7 +15,7 @@ export const promiseHubLinks = [
   {
     href: "/freshness",
     title: "Pan-India Freshness Guarantee",
-    body: "Nitrogen seals, 24-hour dispatch, and our 100% Crispness Warranty.",
+    body: "24-hour dispatch and our 100% Crispness Warranty.",
   },
   {
     href: "/corporate",
@@ -52,8 +52,8 @@ export const heritagePage = {
     },
     {
       year: "2012",
-      title: "Nitrogen Seal Standard",
-      body: "Medical-grade food nitrogen flushing becomes our pan-India crispness promise for every pouch and tin.",
+      title: "Airtight Seal Standard",
+      body: "Airtight sealing becomes our pan-India crispness promise for every pouch and tin.",
     },
     {
       year: "Today",
@@ -83,7 +83,7 @@ export const purityPage = {
     "Learn how Jai Jinendra Sweets & Namkeens maintains 100% shuddh vegetarian kitchens, cold-pressed oils, lab-tested batches, and FSSAI certification.",
   eyebrow: "The Promise",
   title: "Purity & Lab Testing",
-  intro: `Every batch from ${siteConfig.name} follows dedicated cleanroom protocols, pure vegetarian, cold-pressed oils, and nitrogen-sealed freshness.`,
+  intro: `Every batch from ${siteConfig.name} follows dedicated cleanroom protocols, pure vegetarian, cold-pressed oils, and airtight-sealed freshness.`,
   pillars: purityPillars,
   badges: purityBadges,
   labChecks: [
@@ -93,7 +93,7 @@ export const purityPage = {
     },
     {
       title: "Moisture Barrier",
-      body: "Post-pack moisture and oxygen residual checks before nitrogen flush and hermetic seal.",
+      body: "Post-pack moisture and oxygen residual checks before the hermetic seal.",
     },
     {
       title: "Allergen Discipline",
@@ -111,16 +111,16 @@ export const purityPage = {
 export const freshnessPage = {
   metaTitle: "Pan-India Freshness Guarantee",
   metaDescription:
-    "Nitrogen-sealed namkeens and mithai dispatched within 24 hours. Free pan-India delivery above ₹999 with 100% Crispness Warranty.",
+    "Airtight-sealed namkeens and mithai dispatched within 24 hours. Free pan-India delivery above ₹999 with 100% Crispness Warranty.",
   eyebrow: "Pan-India Promise",
   title: "Pan-India Freshness Guarantee",
   intro:
-    "Fresh batches are fried, nitrogen-packed, and air-couriered so the crunch that leaves our kadhai arrives intact at your doorstep, from metros to tier-2 towns.",
+    "Fresh batches are fried, packed airtight, and air-couriered so the crunch that leaves our kadhai arrives intact at your doorstep, from metros to tier-2 towns.",
   image: images.banner,
   imageAlt: "Festive gift boxes and fresh Indian snacks ready for pan-India dispatch",
   guarantees: [
     {
-      title: "Nitrogen Sealed Freshness",
+      title: "Airtight Sealed Freshness",
       body: "Locks in crunch and aromatic vapours without artificial preservatives.",
     },
     {
@@ -168,7 +168,7 @@ export const corporatePage = {
     },
     {
       title: "Quality SLAs",
-      body: "Nitrogen-packed contents with the same Crispness Warranty as retail festive orders.",
+      body: "Airtight-packed contents with the same Crispness Warranty as retail festive orders.",
     },
   ],
   packages: [

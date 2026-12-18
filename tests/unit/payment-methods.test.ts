@@ -108,6 +108,17 @@ describe("Shiprocket payload for new and legacy orders", () => {
     expect(payload.payment_method).toBe("COD");
   });
 
+  it("sends the COD fee as transaction_charges so the COD amount matches the total", async () => {
+    const payload = await capturePayload({ paymentMethod: "cod", codFeeRupees: 40 });
+    expect(payload.payment_method).toBe("COD");
+    expect(payload.transaction_charges).toBe(40);
+  });
+
+  it("never sends transaction_charges for prepaid orders, even if a fee is passed", async () => {
+    const payload = await capturePayload({ paymentMethod: "razorpay", codFeeRupees: 40 });
+    expect(payload).not.toHaveProperty("transaction_charges");
+  });
+
   it("keeps a legacy ₹20 prepaid discount in total_discount", async () => {
     const payload = await capturePayload({
       paymentMethod: "razorpay",
@@ -115,5 +126,45 @@ describe("Shiprocket payload for new and legacy orders", () => {
       prepaidDiscountRupees: 20,
     });
     expect(payload.total_discount).toBe(70);
+  });
+});
+
+describe("COD handling fee", () => {
+  it("adds a flat ₹40 to a COD total and reports it separately", () => {
+    // ₹1,200 cart: free shipping -> ₹1,200 + ₹40.
+    const cod = calculateOrderTotals(120000, 0, { paymentMethod: "cod" });
+    expect(cod.codFeePaise).toBe(4000);
+    expect(cod.totalPaise).toBe(124000);
+    // ₹300 cart: ₹79 shipping -> ₹300 + ₹79 + ₹40.
+    expect(calculateOrderTotals(30000, 0, { paymentMethod: "cod" }).totalPaise).toBe(41900);
+  });
+
+  it("charges no fee online, so switching back to prepaid removes it", () => {
+    const online = calculateOrderTotals(30000, 0, { paymentMethod: "razorpay" });
+    expect(online.codFeePaise).toBe(0);
+    expect(online.totalPaise).toBe(37900);
+    expect(calculateOrderTotals(30000).codFeePaise).toBe(0);
+  });
+
+  it("does not stack the fee on coupons and is the same on every recomputation", () => {
+    const opts = { paymentMethod: "cod" as const };
+    const a = calculateOrderTotals(120000, 20000, opts);
+    const b = calculateOrderTotals(120000, 20000, opts);
+    expect(a.totalPaise).toBe(100000 + 4000);
+    expect(b).toEqual(a);
+  });
+
+  it("derives the fee for rows that have no stored column", async () => {
+    const { codFeePaiseOf } = await import("@/lib/shipping");
+    const row = {
+      subtotal_paise: 30000,
+      discount_paise: 0,
+      prepaid_discount_paise: 0,
+      shipping_paise: 7900,
+      total_paise: 41900,
+    };
+    expect(codFeePaiseOf(row)).toBe(4000);
+    expect(codFeePaiseOf({ ...row, total_paise: 37900 })).toBe(0);
+    expect(codFeePaiseOf({ ...row, cod_fee_paise: 4000 })).toBe(4000);
   });
 });

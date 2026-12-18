@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { generateInvoicePdf, type InvoiceData } from "@/lib/invoice/generate";
 import { invoiceSeller } from "@/lib/invoice/seller";
+import { codFeePaiseOf } from "@/lib/shipping";
 
 /**
  * Columns needed to build an invoice. `*` (not a column list) so the select
@@ -22,6 +23,8 @@ export type InvoiceOrderRow = {
   subtotal_paise: number;
   discount_paise: number;
   prepaid_discount_paise: number;
+  /** Migration 023; absent on older databases, then derived from the totals. */
+  cod_fee_paise?: number | null;
   shipping_paise: number;
   total_paise: number;
   coupon_code: string | null;
@@ -86,6 +89,7 @@ export function buildInvoiceData(order: InvoiceOrderRow): InvoiceData {
     discountPaise: order.discount_paise ?? 0,
     prepaidDiscountPaise: order.prepaid_discount_paise ?? 0,
     shippingPaise: order.shipping_paise,
+    codFeePaise: codFeePaiseOf(order),
     totalPaise: order.total_paise,
     seller: invoiceSeller,
   };

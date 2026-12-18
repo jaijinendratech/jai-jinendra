@@ -28,6 +28,8 @@ export type InvoiceData = {
   discountPaise: number;
   prepaidDiscountPaise: number;
   shippingPaise: number;
+  /** Cash-on-delivery handling fee; 0 (row hidden) for online orders. */
+  codFeePaise: number;
   totalPaise: number;
   seller: InvoiceSeller;
 };
@@ -253,6 +255,9 @@ export async function generateInvoicePdf(
     totalsRow("Prepaid discount", `- ${formatRs(data.prepaidDiscountPaise)}`);
   }
   totalsRow("Shipping", data.shippingPaise === 0 ? "FREE" : formatRs(data.shippingPaise));
+  if (data.codFeePaise > 0) {
+    totalsRow("COD handling fee", formatRs(data.codFeePaise));
+  }
   page.drawLine({
     start: { x: labelRight - 90, y: y + 8 },
     end: { x: PAGE_W - MARGIN, y: y + 8 },

@@ -28,6 +28,8 @@ export type OrderConfirmationEmailInput = {
   shippingPaise?: number | null;
   discountPaise?: number | null;
   prepaidDiscountPaise?: number | null;
+  /** Cash-on-delivery handling fee (₹40); hidden when 0. */
+  codFeePaise?: number | null;
   totalPaise: number;
   paymentMethod: string;
   address?: OrderEmailAddress | null;
@@ -107,6 +109,9 @@ export function buildOrderConfirmationEmail(input: OrderConfirmationEmailInput) 
       "Shipping",
       input.shippingPaise && input.shippingPaise > 0 ? formatEmailRupees(input.shippingPaise) : "Free",
     ),
+    input.codFeePaise && input.codFeePaise > 0
+      ? totalRow("COD handling fee", formatEmailRupees(input.codFeePaise))
+      : "",
     `<tr><td colspan="2" style="padding:6px 0 0;"><div style="border-top:1px solid #eee7e3;font-size:0;line-height:0;">&nbsp;</div></td></tr>`,
     totalRow(
       isCod(input.paymentMethod) ? "To pay on delivery" : "Total paid",

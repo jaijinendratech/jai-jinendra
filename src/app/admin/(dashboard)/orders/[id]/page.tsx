@@ -215,6 +215,12 @@ export default async function AdminOrderDetailPage({
             <span>Shipping</span>
             <span className="price">{formatINR(order.shipping)}</span>
           </div>
+          {order.codFee > 0 ? (
+            <div className="flex justify-between">
+              <span>COD handling fee</span>
+              <span className="price">{formatINR(order.codFee)}</span>
+            </div>
+          ) : null}
           <div className="flex justify-between font-semibold">
             <span>Total</span>
             <span className="price text-lg text-primary">{formatINR(order.total)}</span>

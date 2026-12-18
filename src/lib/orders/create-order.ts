@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCartSummary, clearCartForUser } from "@/lib/cart/cart-service";
-import { calculateOrderTotals } from "@/lib/shipping";
+import { calculateOrderTotals, codFeePaiseOf } from "@/lib/shipping";
 import { getShippingRule } from "@/lib/shipping-rule.server";
 import { getPrepaidDiscountRule } from "@/lib/prepaid-discount.server";
 import {
@@ -199,6 +199,9 @@ export async function createOrder(params: {
         discount_paise: totals.discountPaise,
         prepaid_discount_paise: totals.prepaidDiscountPaise,
         shipping_paise: totals.shippingPaise,
+        // Only COD carries a fee; leaving it out for online orders keeps their
+        // insert identical to before (and working before migration 023 is applied).
+        ...(totals.codFeePaise > 0 ? { cod_fee_paise: totals.codFeePaise } : {}),
         total_paise: totals.totalPaise,
         coupon_id: couponId,
         coupon_code: couponCode,
@@ -473,6 +476,7 @@ async function sendOrderPlacedEmails(
     })),
     subtotalPaise: order.subtotal_paise,
     shippingPaise: order.shipping_paise,
+    codFeePaise: codFeePaiseOf(order),
     discountPaise: order.discount_paise,
     // Admin-set prepaid (pay online) discount, 0 for COD.
     prepaidDiscountPaise: order.prepaid_discount_paise,

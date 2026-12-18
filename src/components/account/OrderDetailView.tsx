@@ -5,6 +5,7 @@ import {
   PaymentMethodLabel,
 } from "@/components/account/OrderBadges";
 import { formatINR } from "@/lib/format";
+import { codFeePaiseOf } from "@/lib/shipping";
 import { orderDisplayTitle } from "@/lib/orders/display";
 
 export type OrderItemRow = {
@@ -24,6 +25,7 @@ export type OrderDetailRow = {
   subtotal_paise: number;
   discount_paise: number;
   prepaid_discount_paise: number;
+  cod_fee_paise?: number | null;
   shipping_paise: number;
   total_paise: number;
   coupon_code: string | null;
@@ -147,6 +149,12 @@ export function OrderDetailView({ order }: { order: OrderDetailRow }) {
               label="Shipping"
               value={formatINR(order.shipping_paise / 100)}
             />
+            {codFeePaiseOf(order) > 0 ? (
+              <TotalRow
+                label="COD handling fee"
+                value={formatINR(codFeePaiseOf(order) / 100)}
+              />
+            ) : null}
             <div className="flex items-start justify-between gap-3 border-t border-outline-variant/20 pt-2">
               <dt className="font-semibold">Total</dt>
               <dd className="price shrink-0 font-bold">

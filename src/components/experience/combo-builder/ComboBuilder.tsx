@@ -533,7 +533,7 @@ export function ComboBuilder({ products }: { products: Product[] }) {
                 </span>
               </div>
               <div className="flex justify-between text-on-surface-variant">
-                <span>Nitrogen seal &amp; gift-ready pack</span>
+                <span>Airtight seal &amp; gift-ready pack</span>
                 <span className="font-medium text-secondary">Included</span>
               </div>
               <div className="flex justify-between text-on-surface-variant">
@@ -616,8 +616,8 @@ export function ComboBuilder({ products }: { products: Product[] }) {
                 The Jai Jinendra Purity Promise
               </h4>
               <p className="mt-0.5 text-xs leading-5 text-on-surface-variant">
-                Batch-fried fresh each morning. Sealed with medical-grade food
-                nitrogen so every bite crackles as if straight from the kadai.
+                Batch-fried fresh each morning. Sealed airtight so
+                every bite crackles as if straight from the kadai.
               </p>
             </div>
           </div>

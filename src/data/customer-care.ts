@@ -11,7 +11,7 @@ export const shippingReturnsContent = {
   description:
     "Pan-India delivery timelines, free shipping thresholds, and our crispness warranty for Jai Jinendra Namkeens.",
   intro:
-    "Every order leaves our Rajasthan kitchen nitrogen-sealed so crunch and aroma arrive intact. Below is how we ship, when replacements apply, and what to expect after checkout.",
+    "Every order leaves our Rajasthan kitchen sealed airtight so crunch and aroma arrive intact. Below is how we ship, when replacements apply, and what to expect after checkout.",
   sections: [
     {
       id: "delivery",
@@ -25,7 +25,7 @@ export const shippingReturnsContent = {
       id: "packaging",
       title: "Packaging & Freshness",
       paragraphs: [
-        `Namkeens and mithai are sealed with food-grade nitrogen to lock in crispness without artificial preservatives. Please store airtight in a cool, dry place on arrival.`,
+        `Namkeens and mithai are sealed airtight to lock in crispness without artificial preservatives. Please store airtight in a cool, dry place on arrival.`,
         `Mithai with shorter shelf life is labelled clearly, refrigerate where indicated and consume within the printed window.`,
       ],
     },

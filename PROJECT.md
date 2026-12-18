@@ -13,7 +13,7 @@
 | Area | Rule |
 |------|------|
 | Shipping | Pan-India at launch; flat rate ₹79, free on orders ≥ ₹999 |
-| Payments | Razorpay (UPI / cards / netbanking) + Cash on delivery (no gateway; stock reserved at order, invoiced at order, marked paid on delivery). Prepaid (pay online) discount is admin-configurable in Admin → Settings (percent or flat, optional cap and minimum; off by default; never on COD). |
+| Payments | Razorpay (UPI / cards / netbanking) + Cash on delivery (no gateway; stock reserved at order, invoiced at order, marked paid on delivery; flat ₹40 COD handling fee, `orders.cod_fee_paise`, added server-side in `calculateOrderTotals`, never on prepaid). Prepaid (pay online) discount is admin-configurable in Admin → Settings (percent or flat, optional cap and minimum; off by default; never on COD). |
 | Customer auth | **Account required** before payment |
 | Login | Email/password and Google (Supabase Auth) until Jio DLT is available; delivery phone stays on checkout |
 | Inventory | Full stock tracking per SKU/variant; block checkout when OOS |

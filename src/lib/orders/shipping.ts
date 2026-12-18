@@ -1,11 +1,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/env";
+import { codFeePaiseOf } from "@/lib/shipping";
 import {
   assignAwb,
   createShiprocketShipment,
   generateLabel,
   generateManifest,
   generatePickup,
+  isAutoAssignCourierEnabled,
   isShiprocketConfigured,
 } from "@/lib/shiprocket";
 
@@ -25,7 +27,9 @@ type OrderShipRow = {
   subtotal_paise: number;
   discount_paise: number;
   prepaid_discount_paise: number;
+  cod_fee_paise?: number | null;
   shipping_paise: number;
+  total_paise: number;
   customer_phone: string | null;
   customer_email: string | null;
   shipment_id: string | null;
@@ -124,6 +128,7 @@ export async function ensureShiprocketShipment(
       couponDiscountRupees: (row.discount_paise ?? 0) / 100,
       prepaidDiscountRupees: (row.prepaid_discount_paise ?? 0) / 100,
       shippingChargesRupees: (row.shipping_paise ?? 0) / 100,
+      codFeeRupees: row.payment_method === "cod" ? codFeePaiseOf(row) / 100 : 0,
       address: {
         name: addr.name || "Customer",
         phone: row.customer_phone || addr.phone || "",
@@ -240,6 +245,13 @@ export async function markReadyToShip(
     }
 
     let awbCode = order.awb_code;
+    if (!awbCode && !isAutoAssignCourierEnabled()) {
+      // Courier assignment is manual: nothing to request a pickup for until the
+      // team has picked a courier in Shiprocket and its AWB has synced back.
+      return await fail(
+        "No courier assigned yet. Choose a courier partner for this shipment in Shiprocket first; the AWB syncs back automatically.",
+      );
+    }
     if (!awbCode) {
       const assigned = await assignAwb(order.shipment_id);
       awbCode = assigned.awbCode;
