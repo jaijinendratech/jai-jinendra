@@ -180,6 +180,13 @@ export const gajakUspBadges: CategoryUspBadge[] = [
     description: "Some special varieties are packed individually so it keeps its crispness for long time.",
   },
   {
+    id: "morena-karigars",
+    label: "Experienced Morena Karigars",
+    icon: Landmark,
+    medallionLabel: "Master Karigars",
+    description: "Melt-in-mouth gajak, shaped by seasoned Morena karigars",
+  },
+  {
     id: "top-quality",
     label: "Top Quality Ingredients Only",
     icon: Star,
@@ -199,13 +206,6 @@ export const gajakUspBadges: CategoryUspBadge[] = [
     icon: Landmark,
     medallionLabel: "Since 1984",
     description: "Authentic Rajasthani taste and quality in every bite.",
-  },
-  {
-    id: "morena-karigars",
-    label: "Experienced Morena Karigars",
-    icon: Landmark,
-    medallionLabel: "Master Karigars",
-    description: "Melt-in-mouth gajak, shaped by seasoned Morena karigars",
   },
 ];
 
